@@ -27,7 +27,7 @@ export const repositoryConflictDetail = (path: string, file: string) => invoke<C
 export const conflictChildren = (path: string, file: string, side: 'local' | 'incoming') => invoke<ConflictChildren>('conflict_children', { path, file, side })
 export const repositoryResolve = (path: string, file: string, strategy: string, expectedUrl: string) => invoke<Outcome>('repository_resolve', { path, file, strategy, expectedUrl })
 export interface TreeResolutionPreview {
-  mode: 'delete' | 'restore' | 'manual' | 'moved' | 'unknown' | 'mergeDelete'
+  mode: 'delete' | 'restore' | 'restoreReplacement' | 'manual' | 'moved' | 'unknown' | 'mergeDelete'
   revision: number
   url: string
   kind: string

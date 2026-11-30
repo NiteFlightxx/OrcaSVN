@@ -249,10 +249,44 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
         && rows.iter().any(|row| {
             row.path == relative && ["unversioned", "ignored"].contains(&row.status_code.as_str())
         });
+    let replacement = detail.conflict.is_none()
+        && rows
+            .iter()
+            .any(|row| row.path == relative && row.status_code == "replaced");
+    let replacement_info = if replacement {
+        // Undoing only one half of a move can change schedules outside this
+        // subtree. An ordinary replacement or copy has no coupled endpoint.
+        if ["moved-from=", "moved-to=", "<moved-from>", "<moved-to>"]
+            .iter()
+            .any(|marker| local_xml.contains(marker))
+        {
+            return Err(
+                "Resolve both paths of the SVN move before undoing this replacement".into(),
+            );
+        }
+        if rows
+            .iter()
+            .any(|row| row.status_code == "conflicted" || row.prop_status == "conflicted")
+        {
+            return Err(
+                "Resolve conflicts below the replaced path before undoing the replacement".into(),
+            );
+        }
+        let xml = w::run(&info.root, &["info", "--xml", "--", &w::target(&relative)]).await?;
+        if w::field(&xml, "schedule") != "replace" {
+            return Err("The replacement changed; refresh the preview".into());
+        }
+        Some(xml)
+    } else {
+        None
+    };
     let conflict = detail.conflict.as_ref();
     let summary = conflict.and_then(|c| c.summary.as_ref());
-    if !orphan && !summary.is_some_and(|s| s.tree_conflict) {
-        return Err("Select a tree conflict or an unversioned path left by an update".into());
+    if !orphan && !replacement && !summary.is_some_and(|s| s.tree_conflict) {
+        return Err(
+            "Select a tree conflict, a local replacement, or an unversioned path left by an update"
+                .into(),
+        );
     }
     let current_url = child_url(&workspace_info.url, file)?;
     if Some(w::field(&parent_xml, "url").as_str())
@@ -310,7 +344,11 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
                     .map_err(|e| e.to_string())?
                     .node_kind;
                 if !orphan && ["dir", "file"].contains(&preview.kind.as_str()) {
-                    preview.mode = "restore";
+                    preview.mode = if replacement {
+                        "restoreReplacement"
+                    } else {
+                        "restore"
+                    };
                 }
             }
             Err(error) if error.contains("W170000") || error.contains("E160013") => {
@@ -363,7 +401,7 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
         }
     }
     let mut properties = None;
-    if preview.mode == "restore" && preview.kind == "dir" {
+    if ["restore", "restoreReplacement"].contains(&preview.mode) && preview.kind == "dir" {
         let pinned = format!("{}@{}", preview.url, preview.revision);
         let list = w::run(workspace, &["list", "--xml", "--recursive", "--", &pinned]).await?;
         preview.incoming_nodes = crate::conflict_review::parse_children(&list, 10_000)?;
@@ -374,7 +412,7 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
             w::safe_child(root, &format!("{relative}/{}", node.name))?;
         }
     }
-    if ["delete", "restore", "mergeDelete"].contains(&preview.mode) {
+    if ["delete", "restore", "restoreReplacement", "mergeDelete"].contains(&preview.mode) {
         preview.nodes = scan(info.root.clone(), relative.clone()).await?;
         if preview.mode == "restore" && preview.kind == "dir" {
             let repository_paths = preview
@@ -441,6 +479,10 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
             conflict
                 .map(|c| w::canonical_xml_fingerprint(&c.details))
                 .transpose()?,
+            replacement_info
+                .as_deref()
+                .map(w::canonical_xml_fingerprint)
+                .transpose()?,
         ))
         .map_err(|e| e.to_string())?;
         preview.fingerprint = w::digest(&fingerprint);
@@ -452,7 +494,7 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
         full,
         orphan,
         local_xml,
-        conflict_xml: conflict.map(|c| c.details.clone()),
+        conflict_xml: conflict.map(|c| c.details.clone()).or(replacement_info),
         properties,
         preview,
     })
@@ -641,6 +683,93 @@ mod tests {
             assert_eq!(moved.preview.mode, "moved");
             assert_eq!(moved.preview.moved_to.as_deref(), Some("/dev/new.txt"));
             assert!(moved.preview.fingerprint.is_empty());
+        });
+    }
+
+    #[test]
+    fn tree_resolution_restores_a_copied_replacement_with_missing_children() {
+        let f = Fixture::new();
+        let dir = "Plugins/ExampleMover";
+        fs::create_dir_all(f.root().join(dir)).unwrap();
+        fs::write(f.root().join(dir).join("old.txt"), "old repository content").unwrap();
+        f.svn(Some(&f.dev), &["add", "Plugins"]);
+        f.svn(Some(&f.dev), &["commit", "-m", "add plugin"]);
+        let observer = checkout(&f, "replacement-review");
+        let target = Path::new(&observer).join(dir);
+        fs::write(
+            f.root().join(dir).join("old.txt"),
+            "latest repository content",
+        )
+        .unwrap();
+        f.svn(Some(&f.dev), &["commit", "-m", "update plugin"]);
+        f.svn(Some(&observer), &["delete", dir]);
+        f.svn(
+            Some(&observer),
+            &["copy", &format!("{}/dev/{dir}@4", f.url), dir],
+        );
+        fs::remove_file(target.join("old.txt")).unwrap();
+        fs::write(target.join("local.txt"), "saved local content").unwrap();
+        fs::write(Path::new(&observer).join("text.txt"), "unrelated edit").unwrap();
+        let before = f.svn(Some(&observer), &["status", "-v", "--xml", dir]);
+        assert!(
+            before.contains("item=\"replaced\"")
+                && before.contains("copied=\"true\"")
+                && before.contains("item=\"missing\""),
+            "{before}"
+        );
+        runtime().block_on(async {
+            let review = inspect(&observer, dir).await.unwrap();
+            assert_eq!(review.preview.mode, "restoreReplacement");
+            assert!(review
+                .preview
+                .incoming_nodes
+                .iter()
+                .any(|node| node.name == "old.txt"));
+            let result = execute(&f.temp.join("data"), &observer, vec![choice(dir, &review)])
+                .await
+                .unwrap();
+            assert!(result[0].error.is_none(), "{result:?}");
+            assert!(result[0].status.as_ref().unwrap().entries.is_empty());
+            assert_eq!(
+                fs::read_to_string(target.join("old.txt")).unwrap(),
+                "latest repository content"
+            );
+            assert!(!target.join("local.txt").exists());
+            assert_eq!(
+                fs::read_to_string(
+                    Path::new(result[0].recovery.as_ref().unwrap())
+                        .join("files")
+                        .join(dir)
+                        .join("local.txt")
+                )
+                .unwrap(),
+                "saved local content"
+            );
+            assert_eq!(
+                fs::read_to_string(Path::new(&observer).join("text.txt")).unwrap(),
+                "unrelated edit"
+            );
+            assert_eq!(
+                w::remote(&f.dev, &format!("{}/dev", f.url))
+                    .await
+                    .unwrap()
+                    .0
+                    .revision,
+                5
+            );
+        });
+    }
+
+    #[test]
+    fn tree_resolution_rejects_a_replacement_made_by_a_local_move() {
+        let f = Fixture::new();
+        f.svn(Some(&f.dev), &["delete", "delete.txt"]);
+        f.svn(Some(&f.dev), &["move", "text.txt", "delete.txt"]);
+        runtime().block_on(async {
+            let error = inspect(&f.dev, "delete.txt").await.err().unwrap();
+            assert!(error.contains("both paths of the SVN move"), "{error}");
+            assert!(f.root().join("delete.txt").is_file());
+            assert!(!f.root().join("text.txt").exists());
         });
     }
 

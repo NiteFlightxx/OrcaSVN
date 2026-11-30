@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="true"
-    :title="$t('treeResolution.title')"
+    :title="$t(props.replacement ? 'treeResolution.replacementTitle' : 'treeResolution.title')"
     width="min(760px, 94vw)"
     :close-on-click-modal="false"
     :close-on-press-escape="!applying"
@@ -97,7 +97,7 @@ import { useWorkspace } from '@/composables/useWorkspace'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorkflowStore } from '@/stores/workflows'
 
-const props = defineProps<{ workspace: string; branch: string; files: string[] }>()
+const props = defineProps<{ workspace: string; branch: string; files: string[]; replacement?: boolean }>()
 const emit = defineEmits<{ close: []; applied: [paths: string[]] }>()
 const { t } = useI18n()
 const workspace = useWorkspaceStore()
@@ -151,7 +151,7 @@ async function apply() {
   error.value = ''
   attempted.value = new Set(choices.map(({ file }) => file))
   try {
-    await flow.perform(t('treeResolution.title'), async () => {
+    await flow.perform(t(props.replacement ? 'treeResolution.replacementTitle' : 'treeResolution.title'), async () => {
       const applied = await executeTreeResolution(props.workspace, choices)
       finished.value = true
       for (const result of applied) {

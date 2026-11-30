@@ -52,7 +52,7 @@ function harness(status = 'modified', path = 'file.ts') {
     '@/utils/statusSelection': { retainedSelection: (selected, paths) => selected && paths.includes(selected) ? selected : null },
   }
   const script = fs.readFileSync('src/views/WorkspaceView.vue', 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
-  const code = ts.transpileModule(script + '\nexports.actions = { handleFileAction: file => discardTargets([file.path]), discardTargets, pendingFileAction, conflictRequest };', { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
+  const code = ts.transpileModule(script + '\nexports.actions = { handleFileAction: file => discardTargets([file.path]), discardTargets, pendingFileAction, conflictRequest, treeResolutionRequest };', { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
   const context = { exports: {}, document: { removeEventListener() {} }, require: name => { assert.ok(name in mocks, name); return mocks[name] } }
   vm.runInNewContext(code, context)
   return { ...context.exports.actions, file, store, staging, confirmation, dialogs, operations, messages, discardRefreshes,
@@ -81,6 +81,16 @@ test('revert waits for explicit confirmation and displays the target as escaped 
   assert.equal(h.refreshes(), 1)
   assert.equal(h.pendingFileAction.value, null)
   assert.deepEqual(h.messages, ['fileMenu.discardCompleted'])
+})
+
+test('discarding a replaced directory previews the complete replacement without writing', async () => {
+  const h = harness('replaced', 'Plugins/ExampleMover')
+  h.store.statusList.push({ path: 'Plugins/ExampleMover/missing.cpp', status_code: 'missing' })
+  await h.discardTargets(h.store.statusList.map(entry => entry.path))
+  assert.equal(h.treeResolutionRequest.value.replacement, true)
+  assert.deepEqual(Array.from(h.treeResolutionRequest.value.files), ['Plugins/ExampleMover'])
+  assert.equal(h.operations.length, 0)
+  assert.equal(h.dialogs.length, 0)
 })
 
 test('unversioned targets show deletion in the same reviewed discard flow', async () => {

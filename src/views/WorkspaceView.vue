@@ -659,7 +659,7 @@ interface FileToolRequest {
   output: string
 }
 const fileTool = ref<FileToolRequest | null>(null)
-const treeResolutionRequest = ref<{ workspace: string; branch: string; files: string[] } | null>(null)
+const treeResolutionRequest = ref<{ workspace: string; branch: string; files: string[]; replacement: boolean } | null>(null)
 const updateResidue = computed(() => {
   const residue = workspaceStore.updateResidue
   return residue && residue.workspace === workspaceStore.currentPath &&
@@ -682,6 +682,12 @@ const contextItems = computed<FileMenuItem[]>(() => {
   const ready = current && staging.ready && !flow.busy && pendingFileAction.value === null
   const blockedReason = !current ? t('fileMenu.changed') : actionBlockReason.value || undefined
   const canIgnore = ready && file?.status_code === 'unversioned'
+  const replacementPath = fileContextMenu.path
+  const canReviewReplacement =
+    fileContextMenu.targets.every((path) => path === replacementPath || path.startsWith(replacementPath + '/')) &&
+    (workspaceStore.rawStatusList || workspaceStore.statusList).some(
+      (entry) => entry.path === replacementPath && entry.status_code === 'replaced'
+    )
   const history = Boolean(details?.historyUrl) && file?.status_code !== 'added'
   const conflicts = (workspaceStore.rawStatusList || workspaceStore.statusList).filter(
     (entry) =>
@@ -836,6 +842,9 @@ const contextItems = computed<FileMenuItem[]>(() => {
         },
       ],
     },
+    ...(canReviewReplacement
+      ? [{ id: 'review-replacement', label: t('treeResolution.replacementTitle'), disabled: !ready }]
+      : []),
     ...(['unversioned', 'ignored'].includes(file?.status_code || '') && !fileContextMenu.multiple
       ? [{ id: 'review-residue', label: t('treeResolution.residue'), disabled: !ready }]
       : []),
@@ -1363,6 +1372,7 @@ const runContextAction = async (action: string) => {
     else if (action === 'resolve-conflicts') openConflictDialog(context.targets)
     else if (action === 'review-tree') openTreeResolution(context.targets)
     else if (action === 'review-residue') openTreeResolution([context.path])
+    else if (action === 'review-replacement') openTreeResolution([context.path], true)
     else if (action === 'resolve-local') openConflictDialog(context.targets, false, 'mine-full')
     else if (action === 'resolve-incoming')
       openConflictDialog(context.targets, false, 'theirs-full')
@@ -1465,11 +1475,11 @@ const openConflictDialog = (
     strategy,
   }
 }
-function openTreeResolution(files: string[]) {
+function openTreeResolution(files: string[], replacement = false) {
   const workspace = workspaceStore.currentPath
   const branch = workspaceStore.svnInfo?.url
   if (!workspace || !branch || !files.length || !staging.ready || flow.busy) return
-  treeResolutionRequest.value = { workspace, branch, files }
+  treeResolutionRequest.value = { workspace, branch, files, replacement }
 }
 async function onConflictsResolved() {
   conflictRequest.value = null
@@ -1607,6 +1617,16 @@ const discardTargets = async (targets: string[]) => {
     .map((path) => displayedStatusByPath.value.get(path))
     .map((entry) => (entry ? { ...entry } : null))
   if (original.some((entry) => !entry)) return
+  const replacements = original.filter((entry) => entry?.status_code === 'replaced').map((entry) => entry!.path)
+  if (replacements.length) {
+    const roots = replacements.filter((path) => !replacements.some((other) => path.startsWith(other + '/')))
+    if (targets.every((path) => roots.some((root) => path === root || path.startsWith(root + '/')))) {
+      openTreeResolution(roots, true)
+    } else {
+      ElMessage.error(t('treeResolution.separateReplacement', { path: roots[0] }))
+    }
+    return
+  }
   if (
     original.some(
       (entry) => entry!.status_code === 'conflicted' || entry!.prop_status === 'conflicted'

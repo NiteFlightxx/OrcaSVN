@@ -1,6 +1,9 @@
 export const treeResolutionLocales = {
   'zh-CN': {
     title: '检查目录结构冲突',
+    replacementTitle: '撤销本地替换并检查仓库',
+    restoreReplacement: '应用后将撤销此路径的本地替换，恢复显示的仓库版本，包括本地缺失的子项。',
+    separateReplacement: '请单独选择 {path}，预览并确认撤销该路径的本地替换。',
     residue: '检查是否为远端删除后的残留',
     checking: '正在核对本地状态、仓库版本和变更历史…',
     applying: '正在执行并验证所选操作…',
@@ -23,6 +26,9 @@ export const treeResolutionLocales = {
   },
   'zh-TW': {
     title: '檢查目錄結構衝突',
+    replacementTitle: '撤銷本機替換並檢查儲存庫',
+    restoreReplacement: '套用後會撤銷此路徑的本機替換，還原顯示的儲存庫版本及本機缺少的子項。',
+    separateReplacement: '請單獨選取 {path}，預覽並確認撤銷本機替換。',
     residue: '檢查是否為遠端刪除後的殘留',
     checking: '正在核對本機狀態、儲存庫版本和變更記錄…',
     applying: '正在執行並驗證選取的操作…',
@@ -45,6 +51,9 @@ export const treeResolutionLocales = {
   },
   'en-US': {
     title: 'Review tree conflicts',
+    replacementTitle: 'Review local replacement',
+    restoreReplacement: 'Apply to undo the local replacement and restore this repository revision, including missing children.',
+    separateReplacement: 'Select {path} separately to preview and undo its local replacement.',
     residue: 'Check for files left after a repository deletion',
     checking: 'Checking the working copy, repository revision, and history…',
     applying: 'Applying and verifying the selected actions…',
@@ -67,6 +76,9 @@ export const treeResolutionLocales = {
   },
   'ja-JP': {
     title: 'ツリー競合を確認',
+    replacementTitle: 'ローカルの置換を確認',
+    restoreReplacement: '適用するとローカルの置換を取り消し、欠落している子項目もこのリビジョンから復元します。',
+    separateReplacement: '{path} を個別に選択して、ローカルの置換を確認して取り消してください。',
     residue: 'リポジトリで削除された項目の残存を確認',
     checking: '作業コピー、リポジトリのリビジョン、履歴を確認しています…',
     applying: '選択した操作を実行し、結果を確認しています…',
@@ -89,6 +101,9 @@ export const treeResolutionLocales = {
   },
   'ko-KR': {
     title: '트리 충돌 검토',
+    replacementTitle: '로컬 교체 검토',
+    restoreReplacement: '적용하면 로컬 교체를 취소하고 누락된 하위 항목을 포함해 이 저장소 리비전을 복원합니다.',
+    separateReplacement: '{path}만 선택하여 로컬 교체를 검토하고 실행을 취소하세요.',
     residue: '저장소에서 삭제된 경로의 로컬 잔여물 확인',
     checking: '작업 사본, 저장소 리비전과 이력을 확인하는 중…',
     applying: '선택한 작업을 적용하고 검증하는 중…',
