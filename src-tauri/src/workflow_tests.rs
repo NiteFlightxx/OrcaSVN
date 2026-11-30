@@ -9,10 +9,10 @@ use std::{
     process::Command,
 };
 
-struct Fixture {
-    temp: PathBuf,
-    url: String,
-    dev: String,
+pub(crate) struct Fixture {
+    pub(crate) temp: PathBuf,
+    pub(crate) url: String,
+    pub(crate) dev: String,
     publish: String,
 }
 
@@ -1060,7 +1060,7 @@ fn temporary_roots_reject_existing_version_control_workspaces() {
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let parent = std::env::temp_dir();
         assert!(
             isolated_test_parent(&parent),
@@ -1143,7 +1143,7 @@ impl Fixture {
         fixture.svn(Some(&fixture.dev), &["update"]);
         fixture
     }
-    fn svn(&self, cwd: Option<&str>, args: &[&str]) -> String {
+    pub(crate) fn svn(&self, cwd: Option<&str>, args: &[&str]) -> String {
         let mut command = Command::new("svn");
         command.arg("--non-interactive").args(args);
         if let Some(path) = cwd {
@@ -1158,7 +1158,7 @@ impl Fixture {
         );
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
-    fn root(&self) -> PathBuf {
+    pub(crate) fn root(&self) -> PathBuf {
         PathBuf::from(&self.dev)
     }
     fn seed_directory(&self) {
@@ -1260,7 +1260,7 @@ impl Drop for Fixture {
         }
     }
 }
-fn runtime() -> tokio::runtime::Runtime {
+pub(crate) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

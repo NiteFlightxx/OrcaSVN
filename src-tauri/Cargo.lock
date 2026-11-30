@@ -8,6 +8,7 @@ version = "0.6.5-rc.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "percent-encoding",
  "quick-xml 0.37.5",
  "serde",
  "serde_json",

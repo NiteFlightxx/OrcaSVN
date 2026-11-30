@@ -89,6 +89,7 @@ export function useSvnUpdate() {
       startedAt: Date.now(),
       finishedAt: 0,
     })
+    workspace.updateResidue = null
     const stopOutput = watch(
       () => workflow.commandOutput,
       (output) => {
@@ -122,6 +123,9 @@ export function useSvnUpdate() {
             : 'completed'
       if (svnUpdateFeedback.state !== 'completed') svnUpdateFeedback.visible = true
       if (!isCurrent()) return
+      if (result.remaining_deleted_paths?.length) {
+        workspace.updateResidue = { workspace: path, branch: url, paths: result.remaining_deleted_paths }
+      }
       if (svnUpdateFeedback.state === 'failed')
         workspace.setError(svnUpdateFeedback.error || t('updateProgress.failed'))
       else if (result.conflicts?.length) ElMessage.warning(t('update.conflictsTitle'))

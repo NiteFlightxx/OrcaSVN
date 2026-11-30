@@ -6,6 +6,7 @@ import { experienceLocales } from './experience'
 import { branchUiLocales } from './branchUi'
 import { conflictDialogLocales } from './conflictDialog'
 import { conflictReviewLocales } from './conflictReview'
+import { treeResolutionLocales } from './treeResolution'
 import { sourceUiLocales } from './sourceUi'
 import { workflowLocales } from './workflows'
 import { changeLocales } from './changes'
@@ -77,6 +78,7 @@ const i18n = createI18n({
       conflictDialog: conflictDialogLocales['zh-CN'],
       conflictActions: conflictActionLocales['zh-CN'],
       conflictReview: conflictReviewLocales['zh-CN'],
+      treeResolution: treeResolutionLocales['zh-CN'],
       sourceUI: sourceUiLocales['zh-CN'],
       ...zhCN,
       flow: workflowLocales['zh-CN'],
@@ -95,6 +97,7 @@ const i18n = createI18n({
       conflictDialog: conflictDialogLocales['zh-TW'],
       conflictActions: conflictActionLocales['zh-TW'],
       conflictReview: conflictReviewLocales['zh-TW'],
+      treeResolution: treeResolutionLocales['zh-TW'],
       sourceUI: sourceUiLocales['zh-TW'],
       ...zhTW,
       flow: workflowLocales['zh-TW'],
@@ -113,6 +116,7 @@ const i18n = createI18n({
       conflictDialog: conflictDialogLocales['ja-JP'],
       conflictActions: conflictActionLocales['ja-JP'],
       conflictReview: conflictReviewLocales['ja-JP'],
+      treeResolution: treeResolutionLocales['ja-JP'],
       sourceUI: sourceUiLocales['ja-JP'],
       ...jaJP,
       flow: workflowLocales['ja-JP'],
@@ -131,6 +135,7 @@ const i18n = createI18n({
       conflictDialog: conflictDialogLocales['ko-KR'],
       conflictActions: conflictActionLocales['ko-KR'],
       conflictReview: conflictReviewLocales['ko-KR'],
+      treeResolution: treeResolutionLocales['ko-KR'],
       sourceUI: sourceUiLocales['ko-KR'],
       ...koKR,
       flow: workflowLocales['ko-KR'],
@@ -149,6 +154,7 @@ const i18n = createI18n({
       conflictDialog: conflictDialogLocales['en-US'],
       conflictActions: conflictActionLocales['en-US'],
       conflictReview: conflictReviewLocales['en-US'],
+      treeResolution: treeResolutionLocales['en-US'],
       sourceUI: sourceUiLocales['en-US'],
       ...enUS,
       flow: workflowLocales['en-US'],

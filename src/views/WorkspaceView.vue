@@ -97,6 +97,11 @@
           {{ $t('workspace.cachedStatus')
           }}<span v-if="workspaceStore.isLoading"> · {{ $t('common.loading') }}</span>
         </div>
+        <div v-if="updateResidue.length > 0" class="cached-status-notice">
+          <el-button text size="small" :disabled="!staging.ready || flow.busy"
+            @click="openTreeResolution(updateResidue)"
+          >{{ $t('treeResolution.residue') }} ({{ updateResidue.length }})</el-button>
+        </div>
 
         <p v-if="flow.busy || pendingFileAction !== null" class="staging-notice" role="status">
           {{ actionBlockReason }}
@@ -266,6 +271,7 @@
             :file="lastConflictFile"
             :visible="!!selectedConflict && selectedConflictPaths.length <= 1"
             @resolve="(choice) => openConflictDialog([lastConflictFile!], false, choice)"
+            @review-tree="openTreeResolution([lastConflictFile!])"
           />
           <div
             v-if="
@@ -278,6 +284,10 @@
             }}</strong>
             <p>{{ $t('conflictActions.batchHint') }}</p>
             <div class="conflict-batch-buttons">
+              <el-button
+                :disabled="!staging.ready || flow.busy"
+                @click="openTreeResolution(selectedConflictPaths)"
+              >{{ $t('treeResolution.title') }}</el-button>
               <el-button
                 :disabled="!staging.ready || flow.busy"
                 @click="openConflictDialog(selectedConflictPaths, false, 'mine-full')"
@@ -452,6 +462,12 @@
       @close="conflictRequest = null"
       @resolved="onConflictsResolved"
     />
+    <TreeResolutionDialog
+      v-if="treeResolutionRequest"
+      v-bind="treeResolutionRequest"
+      @close="treeResolutionRequest = null"
+      @applied="removeResolvedResidue"
+    />
   </div>
 </template>
 
@@ -501,6 +517,7 @@ import { useStagingStore } from '@/stores/staging'
 import { useCommitDraftStore } from '@/stores/commitDraft'
 import { useWorkflowStore } from '@/stores/workflows'
 import ConflictInspector from '@/components/ConflictInspector.vue'
+import TreeResolutionDialog from '@/components/TreeResolutionDialog.vue'
 import { useExternalTool } from '@/composables/useExternalTool'
 import { invoke } from '@tauri-apps/api/core'
 import { repositoryUi } from '@/utils/repositoryUi'
@@ -642,6 +659,18 @@ interface FileToolRequest {
   output: string
 }
 const fileTool = ref<FileToolRequest | null>(null)
+const treeResolutionRequest = ref<{ workspace: string; branch: string; files: string[] } | null>(null)
+const updateResidue = computed(() => {
+  const residue = workspaceStore.updateResidue
+  return residue && residue.workspace === workspaceStore.currentPath &&
+    residue.branch === workspaceStore.svnInfo?.url ? residue.paths : []
+})
+function removeResolvedResidue(paths: string[]) {
+  const residue = workspaceStore.updateResidue
+  if (residue && updateResidue.value.length) {
+    residue.paths = residue.paths.filter((path) => !paths.includes(path))
+  }
+}
 let contextRequest = 0
 const contextItems = computed<FileMenuItem[]>(() => {
   const details = fileContextMenu.details,
@@ -664,6 +693,7 @@ const contextItems = computed<FileMenuItem[]>(() => {
     (conflictsMode.value || conflicts.length === fileContextMenu.targets.length)
   )
     return [
+      { id: 'review-tree', label: t('treeResolution.title'), disabled: !ready },
       { id: 'resolve-local', label: t('conflictDialog.local'), disabled: !ready },
       { id: 'resolve-incoming', label: t('conflictDialog.incoming'), disabled: !ready },
       { id: 'resolve-working', label: t('flow.keepWorking'), disabled: !ready },
@@ -806,6 +836,9 @@ const contextItems = computed<FileMenuItem[]>(() => {
         },
       ],
     },
+    ...(['unversioned', 'ignored'].includes(file?.status_code || '') && !fileContextMenu.multiple
+      ? [{ id: 'review-residue', label: t('treeResolution.residue'), disabled: !ready }]
+      : []),
     {
       id: 'stash',
       label: t('fileMenu.stash', { count: fileContextMenu.targets.length }),
@@ -1328,6 +1361,8 @@ const runContextAction = async (action: string) => {
     else if (action.startsWith('svn-file-'))
       await startFileTool(action.slice('svn-file-'.length) as FileToolKind, context)
     else if (action === 'resolve-conflicts') openConflictDialog(context.targets)
+    else if (action === 'review-tree') openTreeResolution(context.targets)
+    else if (action === 'review-residue') openTreeResolution([context.path])
     else if (action === 'resolve-local') openConflictDialog(context.targets, false, 'mine-full')
     else if (action === 'resolve-incoming')
       openConflictDialog(context.targets, false, 'theirs-full')
@@ -1429,6 +1464,12 @@ const openConflictDialog = (
     otherCount: inspectFresh ? 0 : targets.length - conflicts.length,
     strategy,
   }
+}
+function openTreeResolution(files: string[]) {
+  const workspace = workspaceStore.currentPath
+  const branch = workspaceStore.svnInfo?.url
+  if (!workspace || !branch || !files.length || !staging.ready || flow.busy) return
+  treeResolutionRequest.value = { workspace, branch, files }
 }
 async function onConflictsResolved() {
   conflictRequest.value = null

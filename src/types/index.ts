@@ -3,6 +3,7 @@ export interface CommandResult {
   output: string
   error: string | null
   conflicts?: string[]
+  remaining_deleted_paths?: string[]
 }
 
 export interface SvnStatus {

@@ -29,7 +29,7 @@ pub struct Summary {
     pub base: Option<Source>,
     pub incoming: Option<Source>,
 }
-fn attr(e: &BytesStart<'_>, name: &str) -> w::Result<String> {
+pub(crate) fn attr(e: &BytesStart<'_>, name: &str) -> w::Result<String> {
     e.try_get_attribute(name)
         .map_err(|e| e.to_string())?
         .map(|a| {
@@ -121,7 +121,7 @@ pub fn summary(xml: &str, working: &Path) -> w::Result<Summary> {
     Ok(result)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Child {
     pub name: String,
@@ -134,6 +134,38 @@ pub struct Children {
     pub truncated: bool,
 }
 const CHILD_LIMIT: usize = 200;
+
+pub(crate) fn parse_children(xml: &str, limit: usize) -> w::Result<Vec<Child>> {
+    let mut entries = Vec::new();
+    let mut reader = Reader::from_str(xml);
+    let mut kind = String::new();
+    let mut name = String::new();
+    let mut in_name = false;
+    loop {
+        match reader.read_event().map_err(|e| e.to_string())? {
+            Event::Start(e) if e.name().as_ref() == b"entry" => {
+                kind = attr(&e, "kind")?;
+                name.clear();
+            }
+            Event::Start(e) if e.name().as_ref() == b"name" => in_name = true,
+            Event::Text(e) if in_name => name.push_str(&e.unescape().map_err(|e| e.to_string())?),
+            Event::End(e) if e.name().as_ref() == b"name" => in_name = false,
+            Event::End(e) if e.name().as_ref() == b"entry" => {
+                entries.push(Child {
+                    name: name.clone(),
+                    kind: kind.clone(),
+                });
+                if entries.len() > limit {
+                    break;
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(entries)
+}
 
 #[tauri::command]
 pub async fn conflict_children(path: String, file: String, side: String) -> w::Result<Children> {
@@ -186,35 +218,7 @@ pub async fn conflict_children(path: String, file: String, side: String) -> w::R
             ],
         )
         .await?;
-        let mut reader = Reader::from_str(&xml);
-        let mut kind = String::new();
-        let mut name = String::new();
-        let mut in_name = false;
-        loop {
-            match reader.read_event() {
-                Ok(Event::Start(e)) if e.name().as_ref() == b"entry" => {
-                    kind = attr(&e, "kind")?;
-                    name.clear();
-                }
-                Ok(Event::Start(e)) if e.name().as_ref() == b"name" => in_name = true,
-                Ok(Event::Text(e)) if in_name => {
-                    name.push_str(&e.unescape().map_err(|e| e.to_string())?)
-                }
-                Ok(Event::End(e)) if e.name().as_ref() == b"name" => in_name = false,
-                Ok(Event::End(e)) if e.name().as_ref() == b"entry" => {
-                    entries.push(Child {
-                        name: name.clone(),
-                        kind: kind.clone(),
-                    });
-                    if entries.len() > CHILD_LIMIT {
-                        break;
-                    }
-                }
-                Ok(Event::Eof) => break,
-                Err(e) => return Err(e.to_string()),
-                _ => {}
-            }
-        }
+        entries = parse_children(&xml, CHILD_LIMIT)?;
     } else {
         return Err("Unsupported conflict preview side".into());
     }

@@ -7,8 +7,10 @@ mod discard;
 mod external_tools;
 mod file_actions;
 mod history_actions;
+mod property_resolution;
 mod svn;
 mod svn_tools;
+mod tree_resolution;
 mod window_chrome;
 #[cfg(test)]
 mod workflow_tests;
@@ -31,6 +33,8 @@ pub struct CommandResult {
     /// true because SVN itself exits 0; the UI uses this for a warning.
     #[serde(default)]
     pub conflicts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remaining_deleted_paths: Vec<String>,
 }
 
 fn success_output(output: String) -> CommandResult {
@@ -39,6 +43,7 @@ fn success_output(output: String) -> CommandResult {
         output,
         error: None,
         conflicts: Vec::new(),
+        remaining_deleted_paths: Vec::new(),
     }
 }
 
@@ -655,11 +660,14 @@ async fn svn_update(
     result
         .map(|output| {
             let conflicts = svn::parse_update_conflicts(&output);
+            let remaining_deleted_paths =
+                tree_resolution::update_residue(Path::new(&path), &output);
             CommandResult {
                 success: true,
                 output,
                 error: None,
                 conflicts,
+                remaining_deleted_paths,
             }
         })
         .map_err(|e| e.to_string())
@@ -1047,6 +1055,10 @@ fn main() {
             workflows::repository_conflicts,
             workflows::repository_conflict_detail,
             conflict_review::conflict_children,
+            tree_resolution::preview_tree_resolution,
+            tree_resolution::execute_tree_resolution,
+            property_resolution::preview_property_resolution,
+            property_resolution::execute_property_resolution,
             workflows::repository_resolve,
             binary_conflicts::repository_resolve_binaries,
             workflows::repository_activities,

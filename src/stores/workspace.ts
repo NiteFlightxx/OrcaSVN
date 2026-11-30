@@ -30,6 +30,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function advanceEpoch() { epoch.value++ }
   const statusList = ref<SvnStatus[]>([])
   const rawStatusList = ref<SvnStatus[] | null>(null)
+  const updateResidue = ref<{ workspace: string; branch: string; paths: string[] } | null>(null)
   const isLoading = ref(false)
   const statusIsStale = ref(false)
   const error = ref<string | null>(null)
@@ -155,6 +156,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     svnInfo,
     statusList,
     rawStatusList,
+    updateResidue,
     setRawStatusList,
     isLoading,
     statusIsStale,

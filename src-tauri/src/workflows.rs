@@ -1359,7 +1359,7 @@ pub(crate) fn resolution_backup(
     current: &Conflict,
     strategy: &str,
     properties: Option<&str>,
-) -> Result<()> {
+) -> Result<PathBuf> {
     let file = current.path.as_str();
     let actual = if file == "." {
         PathBuf::from(&info.root)
@@ -1381,7 +1381,8 @@ pub(crate) fn resolution_backup(
     atomic_json(
         &recovery.join("manifest.json"),
         &serde_json::json!({"identity":info,"path":file,"strategy":strategy,"conflict":current,"artifacts":artifacts,"properties":properties}),
-    )
+    )?;
+    Ok(recovery)
 }
 #[tauri::command]
 pub async fn repository_resolve(

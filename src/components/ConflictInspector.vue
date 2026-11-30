@@ -11,6 +11,9 @@
     <p v-if="!detail && !loading && !error" class="muted">{{ $t('conflictReview.unverified') }}</p>
     <template v-if="detail">
       <div class="conflict-actions">
+        <el-button v-if="detail.kind === 'tree'" type="primary" :disabled="!canResolve" @click="emit('review-tree')">
+          {{ $t('treeResolution.title') }}
+        </el-button>
         <el-button
           v-if="detail.kind === 'content'"
           :disabled="!canResolve"
@@ -36,6 +39,13 @@
         :workspace="workspace.currentPath || undefined"
         :file="file"
         :version="context"
+      />
+      <PropertyResolution
+        v-if="detail.kind === 'property' && workspace.currentPath && workspace.svnInfo?.url"
+        :key="context + ':' + file"
+        :workspace="workspace.currentPath"
+        :branch="workspace.svnInfo.url"
+        :file="file"
       />
       <details v-if="detail.versions.length" class="version-details">
         <summary>{{ $t('conflictDialog.versions') }}</summary>
@@ -73,12 +83,13 @@ import { useWorkflowStore } from '@/stores/workflows'
 import { repositoryConflictDetail, type ConflictDetail } from '@/api/workflows'
 import { revealWorkspaceFile } from '@/api/svn'
 import ConflictExplanation from '@/components/ConflictExplanation.vue'
+import PropertyResolution from '@/components/PropertyResolution.vue'
 
 import type { ConflictStrategy } from '@/utils/conflictResolution'
 import { useExternalTool } from '@/composables/useExternalTool'
 
 const props = defineProps<{ file: string; visible?: boolean }>()
-const emit = defineEmits<{ resolve: [strategy: ConflictStrategy] }>()
+const emit = defineEmits<{ resolve: [strategy: ConflictStrategy]; 'review-tree': [] }>()
 const workspace = useWorkspaceStore(),
   flow = useWorkflowStore()
 type Snapshot = { detail: ConflictDetail | null; error: string }

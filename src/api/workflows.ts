@@ -26,6 +26,50 @@ export const repositoryConflicts = (path: string) => invoke<Conflict[]>('reposit
 export const repositoryConflictDetail = (path: string, file: string) => invoke<ConflictDetail>('repository_conflict_detail', { path, file })
 export const conflictChildren = (path: string, file: string, side: 'local' | 'incoming') => invoke<ConflictChildren>('conflict_children', { path, file, side })
 export const repositoryResolve = (path: string, file: string, strategy: string, expectedUrl: string) => invoke<Outcome>('repository_resolve', { path, file, strategy, expectedUrl })
+export interface TreeResolutionPreview {
+  mode: 'delete' | 'restore' | 'manual' | 'moved' | 'unknown' | 'mergeDelete'
+  revision: number
+  url: string
+  kind: string
+  movedTo: string | null
+  nodes: { path: string; kind: string; bytes: number }[]
+  incomingNodes: { name: string; kind: string }[]
+  keepable: string[]
+  fingerprint: string
+}
+export interface TreeResolutionResult {
+  file: string
+  output: string
+  error: string | null
+  recovery: string | null
+  status: WorkspaceStatusPatch | null
+}
+export const previewTreeResolution = (workspace: string, file: string) =>
+  invoke<TreeResolutionPreview>('preview_tree_resolution', { workspace, file })
+export const executeTreeResolution = (
+  workspace: string,
+  selections: { file: string; fingerprint: string; keep: string[] }[]
+) => invoke<TreeResolutionResult[]>('execute_tree_resolution', { workspace, selections })
+type PropertyValue = { text: string; binary: boolean }
+export interface PropertyResolutionPreview {
+  rows: {
+    name: string
+    base: PropertyValue | null
+    local: PropertyValue | null
+    incoming: PropertyValue | null
+  }[]
+  fingerprint: string
+}
+export const previewPropertyResolution = (workspace: string, file: string) =>
+  invoke<PropertyResolutionPreview>('preview_property_resolution', { workspace, file })
+export const executePropertyResolution = (
+  workspace: string,
+  file: string,
+  fingerprint: string,
+  choices: { name: string; useIncoming: boolean }[]
+) => invoke<Omit<TreeResolutionResult, 'file' | 'output'>>(
+  'execute_property_resolution', { workspace, file, fingerprint, choices }
+)
 export type BinaryConflictSide = 'local' | 'incoming'
 export const repositoryResolveBinaries = (
   path: string, files: string[], expectedUrl: string, side: BinaryConflictSide
