@@ -65,6 +65,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
   ).catch(() => {})
   const title = ref('')
   const plan = ref<OperationPlan | null>(null)
+  const mergeReview = ref<{ workspace: string; branch: string; conflicts: string[] } | null>(null)
   const activities = ref<
     { id: number; title: string; output: string; phase: OperationResultPhase; time: string; undoId?: string }[]
   >([])
@@ -382,6 +383,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
     operationWorkspace,
     refreshWarning,
     plan,
+    mergeReview,
     progress,
     activities,
     refresh,

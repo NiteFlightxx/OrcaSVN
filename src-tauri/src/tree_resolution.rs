@@ -1,6 +1,6 @@
 use crate::{svn, workflows as w};
 use quick_xml::{events::Event, Reader};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -58,7 +58,137 @@ pub struct Preview {
     nodes: Vec<Node>,
     incoming_nodes: Vec<crate::conflict_review::Child>,
     keepable: Vec<String>,
+    recreated: Option<Recreated>,
+    old_only: Vec<String>,
     fingerprint: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct Recreated {
+    deleted: u64,
+    added: u64,
+}
+
+fn recreated(xml: &str, path: &str) -> w::Result<Option<Recreated>> {
+    let mut reader = Reader::from_str(xml);
+    let mut revision = 0;
+    let mut candidate = None;
+    let mut action = None;
+    let mut name = String::new();
+    loop {
+        match reader.read_event().map_err(|error| error.to_string())? {
+            Event::Start(tag) if tag.name().as_ref() == b"logentry" => {
+                revision = crate::conflict_review::attr(&tag, "revision")?
+                    .parse()
+                    .unwrap_or(0);
+            }
+            Event::Start(tag) if tag.name().as_ref() == b"path" => {
+                action = Some(crate::conflict_review::attr(&tag, "action")?);
+                name.clear();
+            }
+            Event::Text(value) if action.is_some() => {
+                name.push_str(&value.unescape().map_err(|error| error.to_string())?);
+            }
+            Event::End(tag) if tag.name().as_ref() == b"path" => {
+                let op = action.take().unwrap_or_default();
+                if name == path && revision > 0 {
+                    match op.as_str() {
+                        "D" => {
+                            return Ok(candidate.map(|added| Recreated {
+                                deleted: revision,
+                                added,
+                            }))
+                        }
+                        "A" => candidate = Some(revision),
+                        "R" => {
+                            return Ok(Some(Recreated {
+                                deleted: revision,
+                                added: revision,
+                            }))
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Event::Eof => return Ok(None),
+            _ => {}
+        }
+    }
+}
+
+fn repository_path(url: &str, root: &str) -> w::Result<String> {
+    let url = w::valid_url(url)?;
+    let root = w::valid_url(root)?;
+    let relative = url
+        .path()
+        .strip_prefix(root.path().trim_end_matches('/'))
+        .filter(|path| path.starts_with('/'))
+        .ok_or("Target outside repository")?;
+    percent_encoding::percent_decode_str(relative)
+        .decode_utf8()
+        .map(|path| path.into_owned())
+        .map_err(|error| error.to_string())
+}
+
+async fn inspect_lineage(
+    workspace: &str,
+    root: &str,
+    old_url: &str,
+    old_revision: u64,
+    preview: &mut Preview,
+) -> w::Result<()> {
+    if old_revision >= preview.revision {
+        return Ok(());
+    }
+    let path = repository_path(&preview.url, root)?;
+    let parent = preview
+        .url
+        .rsplit_once('/')
+        .ok_or("Missing repository parent")?
+        .0;
+    let history = w::run(
+        workspace,
+        &[
+            "log",
+            "--xml",
+            "--verbose",
+            "--limit",
+            "200",
+            "-r",
+            &format!("{}:{}", preview.revision, old_revision + 1),
+            "--",
+            &format!("{parent}@{}", preview.revision),
+        ],
+    )
+    .await?;
+    preview.recreated = recreated(&history, &path)?;
+    if preview.recreated.is_some() {
+        let list = w::run(
+            workspace,
+            &[
+                "list",
+                "--xml",
+                "--recursive",
+                "--",
+                &format!("{old_url}@{old_revision}"),
+            ],
+        )
+        .await?;
+        let old = crate::conflict_review::parse_children(&list, 10_000)?;
+        if old.len() <= 10_000 {
+            let current = preview
+                .incoming_nodes
+                .iter()
+                .map(|node| &node.name)
+                .collect::<std::collections::HashSet<_>>();
+            preview.old_only = old
+                .into_iter()
+                .filter(|node| !current.contains(&node.name))
+                .map(|node| node.name)
+                .collect();
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -72,6 +202,222 @@ struct Inspection {
     conflict_xml: Option<String>,
     properties: Option<String>,
     preview: Preview,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryRecord {
+    id: String,
+    workspace: String,
+    branch: String,
+    root: String,
+    uuid: String,
+    path: String,
+    relative: String,
+    revision: u64,
+    url: String,
+    kind: String,
+    mode: String,
+    phase: String,
+    created: i64,
+    error: Option<String>,
+    retryable: bool,
+}
+
+impl RecoveryRecord {
+    fn phase(&mut self, directory: &Path, phase: &str) -> w::Result<()> {
+        self.phase = phase.into();
+        self.store(directory)
+    }
+
+    fn store(&self, directory: &Path) -> w::Result<()> {
+        w::atomic_json(&directory.join("operation.json"), self)
+    }
+}
+
+fn recovery_directory(data: &Path, id: &str) -> w::Result<PathBuf> {
+    if id.is_empty() || id.len() > 100 || !id.bytes().all(|c| c.is_ascii_digit() || c == b'-') {
+        return Err("Invalid recovery item".into());
+    }
+    w::safe_child(data, &format!("conflict-recovery/{id}"))
+}
+
+fn read_recovery(directory: &Path) -> w::Result<RecoveryRecord> {
+    let bytes = fs::read(directory.join("operation.json")).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+
+#[derive(Deserialize)]
+struct SavedManifest {
+    workspace: String,
+    path: String,
+    preview: SavedPreview,
+}
+
+#[derive(Deserialize)]
+struct SavedPreview {
+    nodes: Vec<SavedFile>,
+    revision: u64,
+    url: String,
+    kind: String,
+    mode: String,
+}
+
+fn read_manifest(directory: &Path) -> w::Result<SavedManifest> {
+    let text = fs::read(directory.join("manifest.json")).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&text).map_err(|e| e.to_string())
+}
+
+fn recovery_details(directory: &Path, id: &str) -> w::Result<RecoveryRecord> {
+    if directory
+        .join("operation.json")
+        .try_exists()
+        .map_err(|e| e.to_string())?
+    {
+        return read_recovery(directory);
+    }
+    let manifest = read_manifest(directory)?;
+    let created = fs::metadata(directory.join("manifest.json"))
+        .and_then(|metadata| metadata.modified())
+        .map(chrono::DateTime::<chrono::Utc>::from)
+        .map_err(|e| e.to_string())?
+        .timestamp_millis();
+    Ok(RecoveryRecord {
+        id: id.into(),
+        workspace: manifest.workspace.clone(),
+        root: manifest.workspace,
+        path: manifest.path.clone(),
+        relative: manifest.path,
+        revision: manifest.preview.revision,
+        url: manifest.preview.url.clone(),
+        branch: manifest.preview.url,
+        kind: manifest.preview.kind,
+        mode: manifest.preview.mode,
+        uuid: String::new(),
+        phase: "saved".into(),
+        created,
+        error: None,
+        retryable: false,
+    })
+}
+
+#[tauri::command]
+pub async fn tree_recovery_list(
+    app: tauri::AppHandle,
+    workspace: String,
+) -> w::Result<Vec<RecoveryRecord>> {
+    let info = w::identity(&workspace).await?;
+    let data = w::data_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        let directory = data.join("conflict-recovery");
+        if !directory.exists() {
+            return Ok(Vec::new());
+        }
+        let mut records = Vec::new();
+        for item in fs::read_dir(directory).map_err(|e| e.to_string())? {
+            let item = item.map_err(|e| e.to_string())?;
+            let name = item.file_name().to_string_lossy().into_owned();
+            let Ok(path) = recovery_directory(&data, &name) else {
+                continue;
+            };
+            if let Ok(record) = recovery_details(&path, &name) {
+                if record.id == name
+                    && record.root == info.root
+                    && (record.uuid == info.uuid || record.phase == "saved")
+                {
+                    records.push(record);
+                }
+            }
+        }
+        records.sort_by(|a, b| (&b.created, &b.id).cmp(&(&a.created, &a.id)));
+        Ok(records)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct SavedFile {
+    path: String,
+    bytes: u64,
+    hash: Option<String>,
+}
+
+fn saved_files(directory: &Path) -> w::Result<Vec<SavedFile>> {
+    let manifest = read_manifest(directory)?;
+    let payload = w::safe_child(directory, "files")?;
+    Ok(manifest
+        .preview
+        .nodes
+        .into_iter()
+        .filter(|file| {
+            file.hash.is_some()
+                && w::safe_child(&payload, &file.path).is_ok_and(|path| path.is_file())
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn tree_recovery_files(app: tauri::AppHandle, id: String) -> w::Result<Vec<SavedFile>> {
+    saved_files(&recovery_directory(&w::data_dir(&app)?, &id)?)
+}
+
+#[tauri::command]
+pub fn tree_recovery_folder(app: tauri::AppHandle, id: String) -> w::Result<String> {
+    let directory = recovery_directory(&w::data_dir(&app)?, &id)?;
+    recovery_details(&directory, &id)?;
+    Ok(directory.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn tree_recovery_export(
+    app: tauri::AppHandle,
+    id: String,
+    paths: Vec<String>,
+    destination: String,
+) -> w::Result<usize> {
+    let directory = recovery_directory(&w::data_dir(&app)?, &id)?;
+    tokio::task::spawn_blocking(move || {
+        let record = recovery_details(&directory, &id)?;
+        let folder = fs::canonicalize(destination).map_err(|e| e.to_string())?;
+        let source_root = w::safe_child(&directory, "files")?;
+        if !folder.is_dir()
+            || folder.starts_with(directory.parent().ok_or("Missing recovery root")?)
+            || folder.starts_with(fs::canonicalize(record.root).map_err(|e| e.to_string())?)
+        {
+            return Err(
+                "Choose an export folder outside the working copy and recovery data".into(),
+            );
+        }
+        if paths.is_empty() || paths.len() > 10_000 {
+            return Err("Select recovery files to export".into());
+        }
+        let files = saved_files(&directory)?
+            .into_iter()
+            .map(|file| (file.path.clone(), file))
+            .collect::<std::collections::HashMap<_, _>>();
+        let mut planned = Vec::new();
+        for path in paths.into_iter().collect::<std::collections::BTreeSet<_>>() {
+            let item = files
+                .get(&path)
+                .ok_or("File is not in the recovery manifest")?;
+            let source = w::safe_child(&source_root, &path)?;
+            let target = w::safe_child(&folder, &path)?;
+            if target.try_exists().map_err(|e| e.to_string())? {
+                return Err(format!("An exported file already exists: {path}"));
+            }
+            if crate::asset_stash::hash_file(&source)? != item.hash.as_deref().unwrap_or("") {
+                return Err(format!("Recovery file hash changed: {path}"));
+            }
+            planned.push((source, target));
+        }
+        for (source, target) in &planned {
+            crate::asset_stash::copy_file(source, target)?;
+        }
+        Ok(planned.len())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn filesystem_nodes(root: &Path, relative: &str) -> w::Result<Vec<Node>> {
@@ -303,6 +649,8 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
         nodes: Vec::new(),
         incoming_nodes: Vec::new(),
         keepable: Vec::new(),
+        recreated: None,
+        old_only: Vec::new(),
         fingerprint: String::new(),
     };
     if let Some(summary) = summary.filter(|s| s.operation != "update" && s.operation != "switch") {
@@ -410,6 +758,31 @@ async fn inspect(workspace: &str, file: &str) -> w::Result<Inspection> {
         }
         for node in &preview.incoming_nodes {
             w::safe_child(root, &format!("{relative}/{}", node.name))?;
+        }
+        let old = replacement_info
+            .as_ref()
+            .and_then(|xml| {
+                w::field(xml, "copy-from-rev")
+                    .parse::<u64>()
+                    .ok()
+                    .map(|rev| (w::field(xml, "copy-from-url"), rev))
+            })
+            .or_else(|| {
+                summary
+                    .and_then(|value| value.base.as_ref().filter(|source| source.kind == "dir"))
+                    .map(|source| (source.url.clone(), source.revision))
+            });
+        if let Some((old_url, old_revision)) = old {
+            // History or an old directory can be permission restricted. The
+            // already-pinned restore remains possible, without claiming lineage.
+            let _ = inspect_lineage(
+                workspace,
+                &info.repository_root,
+                &old_url,
+                old_revision,
+                &mut preview,
+            )
+            .await;
         }
     }
     if ["delete", "restore", "restoreReplacement", "mergeDelete"].contains(&preview.mode) {
@@ -696,12 +1069,19 @@ mod tests {
         f.svn(Some(&f.dev), &["commit", "-m", "add plugin"]);
         let observer = checkout(&f, "replacement-review");
         let target = Path::new(&observer).join(dir);
+        f.svn(Some(&f.dev), &["delete", dir]);
+        f.svn(Some(&f.dev), &["commit", "-m", "delete the old plugin"]);
+        fs::create_dir(f.root().join(dir)).unwrap();
         fs::write(
-            f.root().join(dir).join("old.txt"),
+            f.root().join(dir).join("new.txt"),
             "latest repository content",
         )
         .unwrap();
-        f.svn(Some(&f.dev), &["commit", "-m", "update plugin"]);
+        f.svn(Some(&f.dev), &["add", dir]);
+        f.svn(
+            Some(&f.dev),
+            &["commit", "-m", "recreate plugin at the same path"],
+        );
         f.svn(Some(&observer), &["delete", dir]);
         f.svn(
             Some(&observer),
@@ -720,21 +1100,26 @@ mod tests {
         runtime().block_on(async {
             let review = inspect(&observer, dir).await.unwrap();
             assert_eq!(review.preview.mode, "restoreReplacement");
+            let lineage = review.preview.recreated.as_ref().unwrap();
+            assert!(lineage.added > lineage.deleted);
+            assert_eq!(review.preview.old_only, ["old.txt"]);
             assert!(review
                 .preview
                 .incoming_nodes
                 .iter()
-                .any(|node| node.name == "old.txt"));
-            let result = execute(&f.temp.join("data"), &observer, vec![choice(dir, &review)])
+                .any(|node| node.name == "new.txt"));
+            let data = f.temp.join("data");
+            let result = execute(&data, &observer, vec![choice(dir, &review)])
                 .await
                 .unwrap();
             assert!(result[0].error.is_none(), "{result:?}");
             assert!(result[0].status.as_ref().unwrap().entries.is_empty());
             assert_eq!(
-                fs::read_to_string(target.join("old.txt")).unwrap(),
+                fs::read_to_string(target.join("new.txt")).unwrap(),
                 "latest repository content"
             );
             assert!(!target.join("local.txt").exists());
+            assert!(!target.join("old.txt").exists());
             assert_eq!(
                 fs::read_to_string(
                     Path::new(result[0].recovery.as_ref().unwrap())
@@ -745,6 +1130,33 @@ mod tests {
                 .unwrap(),
                 "saved local content"
             );
+            let recovery = Path::new(result[0].recovery.as_ref().unwrap());
+            let mut persisted = read_recovery(recovery).unwrap();
+            assert_eq!(persisted.phase, "finished");
+            assert_eq!(
+                saved_files(recovery).unwrap()[0].path,
+                format!("{dir}/local.txt")
+            );
+            persisted.phase(recovery, "updating").unwrap();
+            fs::write(target.join("new.txt"), "local edit after interruption").unwrap();
+            assert!(retry_from_record(&data, &persisted.id, &observer)
+                .await
+                .is_err());
+            assert_eq!(
+                fs::read_to_string(target.join("new.txt")).unwrap(),
+                "local edit after interruption"
+            );
+            f.svn(Some(&observer), &["revert", &format!("{dir}/new.txt")]);
+            assert!(retry_from_record(&data, &persisted.id, &observer)
+                .await
+                .unwrap()
+                .error
+                .is_none());
+            assert_eq!(read_recovery(recovery).unwrap().phase, "finished");
+            fs::remove_file(recovery.join("operation.json")).unwrap();
+            let legacy = recovery_details(recovery, &persisted.id).unwrap();
+            assert_eq!(legacy.phase, "saved");
+            assert!(!legacy.retryable);
             assert_eq!(
                 fs::read_to_string(Path::new(&observer).join("text.txt")).unwrap(),
                 "unrelated edit"
@@ -755,7 +1167,7 @@ mod tests {
                     .unwrap()
                     .0
                     .revision,
-                5
+                review.preview.revision
             );
         });
     }
@@ -820,7 +1232,11 @@ mod tests {
     }
 }
 
-fn save_and_remove(data: &Path, inspected: &Inspection) -> w::Result<()> {
+fn save_and_remove(
+    data: &Path,
+    inspected: &Inspection,
+    record: &mut RecoveryRecord,
+) -> w::Result<()> {
     let root = Path::new(&inspected.identity.root);
     let payload = data.join("files");
     fs::create_dir(&payload).map_err(|e| e.to_string())?;
@@ -848,6 +1264,7 @@ fn save_and_remove(data: &Path, inspected: &Inspection) -> w::Result<()> {
     if filesystem_nodes(root, &inspected.relative)? != inspected.preview.nodes {
         return Err("Local files changed during recovery copy. Generate a fresh preview.".into());
     }
+    record.phase(data, "removing")?;
     for node in inspected.preview.nodes.iter().rev() {
         let file = w::safe_child(root, &node.path)?;
         if node.kind == "dir" {
@@ -859,6 +1276,156 @@ fn save_and_remove(data: &Path, inspected: &Inspection) -> w::Result<()> {
     Ok(())
 }
 
+async fn update_pinned(root: &str, relative: &str, revision: u64) -> w::Result<String> {
+    w::run(
+        root,
+        &[
+            "update",
+            "--ignore-externals",
+            "--accept",
+            "postpone",
+            "--depth",
+            "infinity",
+            "-r",
+            &revision.to_string(),
+            "--",
+            &w::target(relative),
+        ],
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn tree_recovery_retry(
+    app: tauri::AppHandle,
+    id: String,
+    workspace: String,
+) -> w::Result<Applied> {
+    retry_from_record(&w::data_dir(&app)?, &id, &workspace).await
+}
+
+async fn retry_from_record(data: &Path, id: &str, workspace: &str) -> w::Result<Applied> {
+    let directory = recovery_directory(data, id)?;
+    let info = w::identity(workspace).await?;
+    let _guard = w::acquire_identity(&info)?;
+    let mut record = read_recovery(&directory)?;
+    if record.id != id
+        || !record.retryable
+        || record.phase != "updating"
+        || record.root != info.root
+        || record.uuid != info.uuid
+        || fs::canonicalize(&record.workspace).ok() != fs::canonicalize(workspace).ok()
+        || svn::info(workspace).await.map_err(|e| e.to_string())?.url != record.branch
+    {
+        return Err("This recovery item cannot be continued in the current working copy".into());
+    }
+    let full = w::safe_child(Path::new(&info.root), &record.relative)?;
+    let scoped = w::safe_child(
+        &fs::canonicalize(workspace).map_err(|e| e.to_string())?,
+        &record.path,
+    )?;
+    if scoped
+        != w::safe_child(
+            &fs::canonicalize(&info.root).map_err(|e| e.to_string())?,
+            &record.relative,
+        )?
+    {
+        return Err("Recovery path changed".into());
+    }
+    let expected_url = child_url(&info.url, &record.relative)?;
+    if expected_url != record.url
+        || !["delete", "restore", "restoreReplacement"].contains(&record.mode.as_str())
+    {
+        return Err("Recovery target no longer matches this repository path".into());
+    }
+    w::ensure_owned(&info.root, &record.relative).await?;
+    let xml = status(&info.root, &record.relative).await?;
+    let mut reader = Reader::from_str(&xml);
+    loop {
+        match reader.read_event().map_err(|error| error.to_string())? {
+            Event::Start(tag) | Event::Empty(tag) if tag.name().as_ref() == b"wc-status" => {
+                if crate::conflict_review::attr(&tag, "revision")?
+                    .parse::<u64>()
+                    .is_ok_and(|rev| rev > record.revision)
+                {
+                    return Err("The path was updated beyond the recovery revision".into());
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let entries = svn::parse_status_xml(&xml).map_err(|e| e.to_string())?;
+    if xml.contains("file-external=\"true\"")
+        || entries.iter().any(|entry| {
+            entry.switched
+                || entry.history
+                || !["normal", "none", "missing", "incomplete"]
+                    .contains(&entry.status_code.as_str())
+                || ["modified", "conflicted"].contains(&entry.prop_status.as_str())
+        })
+    {
+        return Err("Files or SVN state changed since the failed operation. Review the path before retrying.".into());
+    }
+    let result = update_pinned(&info.root, &record.relative, record.revision).await;
+    let _ = svn::invalidate_status(Path::new(workspace));
+    let mut output = String::new();
+    let verified = async {
+        output = result?;
+        if record.mode == "delete" {
+            if full.try_exists().map_err(|e| e.to_string())? {
+                return Err("The path still exists".into());
+            }
+        } else {
+            let xml = w::run(
+                &info.root,
+                &["info", "--xml", "--", &w::target(&record.relative)],
+            )
+            .await?;
+            let actual = svn::parse_info_xml(&xml).map_err(|e| e.to_string())?;
+            if actual.url != record.url
+                || actual.revision != record.revision
+                || actual.node_kind != record.kind
+                || !full.exists()
+            {
+                return Err("The restored node does not match the verified target".into());
+            }
+        }
+        let xml = status(&info.root, &record.relative).await?;
+        if svn::parse_status_xml(&xml)
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|entry| {
+                !["normal", "none"].contains(&entry.status_code.as_str())
+                    || ["modified", "conflicted"].contains(&entry.prop_status.as_str())
+            })
+        {
+            return Err("The path still has pending SVN changes".into());
+        }
+        Ok(())
+    }
+    .await;
+    record.error = verified.err();
+    if record.error.is_none() {
+        record.phase = "finished".into();
+    }
+    record.store(&directory)?;
+    let status = record.error.is_none().then(|| svn::StatusPatch {
+        workspace: workspace.into(),
+        expected_url: record.branch.clone(),
+        paths: Vec::new(),
+        subtrees: vec![record.path.clone()],
+        entries: Vec::new(),
+    });
+    Ok(Applied {
+        file: record.path,
+        output,
+        error: record.error,
+        recovery: Some(directory.to_string_lossy().into_owned()),
+        status,
+    })
+}
+
 async fn apply_one(
     data: &Path,
     workspace: &str,
@@ -867,11 +1434,29 @@ async fn apply_one(
     keep: Vec<String>,
 ) -> Applied {
     let root = &inspected.identity.root;
-    let recovery = data.join("conflict-recovery").join(w::id());
+    let id = w::id();
+    let recovery = data.join("conflict-recovery").join(&id);
     let target = w::target(&inspected.relative);
     let revision = inspected.preview.revision.to_string();
     let mode = inspected.preview.mode;
     let mut output = String::new();
+    let mut record = RecoveryRecord {
+        id,
+        workspace: workspace.into(),
+        branch: inspected.workspace_url.clone(),
+        root: root.clone(),
+        uuid: inspected.identity.uuid.clone(),
+        path: file.clone(),
+        relative: inspected.relative.clone(),
+        revision: inspected.preview.revision,
+        url: inspected.preview.url.clone(),
+        kind: inspected.preview.kind.clone(),
+        mode: mode.into(),
+        phase: "preparing".into(),
+        created: chrono::Utc::now().timestamp_millis(),
+        error: None,
+        retryable: !inspected.orphan && mode != "mergeDelete" && keep.is_empty(),
+    };
     let result: w::Result<()> = async {
         fs::create_dir_all(&recovery).map_err(|e| e.to_string())?;
         if w::canonical_xml_fingerprint(&status(root, &inspected.relative).await?)?
@@ -892,11 +1477,16 @@ async fn apply_one(
         if recovery_dir.starts_with(fs::canonicalize(root).map_err(|e| e.to_string())?) {
             return Err("Recovery must be outside the working copy".into());
         }
+        record.store(&recovery)?;
         let disk_recovery = recovery.clone();
         let disk_inspection = inspected.clone();
-        tokio::task::spawn_blocking(move || save_and_remove(&disk_recovery, &disk_inspection))
-            .await
-            .map_err(|e| e.to_string())??;
+        let mut disk_record = record.clone();
+        tokio::task::spawn_blocking(move || {
+            save_and_remove(&disk_recovery, &disk_inspection, &mut disk_record)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        record.phase(&recovery, "reverting")?;
         if mode == "mergeDelete" {
             output.push_str(&w::run(root, &["delete", "--force", "--", &target]).await?);
             output.push_str(
@@ -911,25 +1501,10 @@ async fn apply_one(
         } else if !inspected.orphan {
             output
                 .push_str(&w::run(root, &["revert", "--depth", "infinity", "--", &target]).await?);
-            output.push_str(
-                &w::run(
-                    root,
-                    &[
-                        "update",
-                        "--ignore-externals",
-                        "--accept",
-                        "postpone",
-                        "--depth",
-                        "infinity",
-                        "-r",
-                        &revision,
-                        "--",
-                        &target,
-                    ],
-                )
-                .await?,
-            );
+            record.phase(&recovery, "updating")?;
+            output.push_str(&update_pinned(root, &inspected.relative, record.revision).await?);
         }
+        record.phase(&recovery, "verifying")?;
         if ["delete", "mergeDelete"].contains(&mode) {
             if inspected.full.try_exists().map_err(|e| e.to_string())? {
                 return Err("The local path still exists".into());
@@ -1021,6 +1596,18 @@ async fn apply_one(
             Some(previous) => format!("{previous}\n{problem}"),
             None => problem.clone(),
         });
+    }
+    if let Ok(mut saved) = read_recovery(&recovery) {
+        saved.error = error.clone();
+        if error.is_none() {
+            saved.phase = "finished".into();
+        }
+        if let Err(problem) = saved.store(&recovery) {
+            error = Some(match error {
+                Some(previous) => format!("{previous}\n{problem}"),
+                None => problem,
+            });
+        }
     }
     Applied {
         file,

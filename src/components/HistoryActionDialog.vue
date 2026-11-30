@@ -62,7 +62,9 @@ const loading = ref(false),
   error = ref(''),
   destination = ref(''),
   message = ref(props.request.action === 'editMessage' ? props.request.entries[0].message : '')
-const revisions = props.request.entries.map((e) => e.revision).sort((a, b) => a - b)
+const revisions = props.request.revision === undefined
+  ? props.request.entries.map((e) => e.revision).sort((a, b) => a - b)
+  : [props.request.revision]
 const remoteCopy = computed(() => ['createBranch', 'createTag'].includes(props.request.action))
 const needsDestination = computed(
   () => remoteCopy.value || ['checkoutRevision', 'exportPatch'].includes(props.request.action)

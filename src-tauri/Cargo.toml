@@ -1,6 +1,6 @@
 [package]
 name = "OrcaSVN"
-version = "0.6.5-rc.7"
+version = "0.6.5-rc.8"
 description = "ForkSVN 客户端"
 authors = [""]
 license = "MIT"

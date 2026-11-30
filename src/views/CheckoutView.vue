@@ -63,6 +63,13 @@
           </el-input>
         </el-form-item>
 
+        <el-form-item :label="$t('appFlow.checkoutDepth')">
+          <el-select v-model="form.depth" :disabled="loading" class="checkout-control">
+            <el-option v-for="depth in depths" :key="depth" :value="depth" :label="$t('appFlow.depth_' + depth)" />
+          </el-select>
+          <el-checkbox v-model="form.ignoreExternals" :disabled="loading">{{ $t('appFlow.ignoreExternals') }}</el-checkbox>
+        </el-form-item>
+
         <el-form-item class="form-actions">
           <el-button type="primary" @click="doCheckout" :loading="loading" size="large">
             <el-icon><Download /></el-icon>
@@ -96,7 +103,7 @@ import { useWorkflowStore } from '@/stores/workflows'
 import { useWorkspace } from '@/composables/useWorkspace'
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { svnCheckout } from '@/api/svn'
+import { svnCheckout, type CheckoutDepth } from '@/api/svn'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useI18n } from 'vue-i18n'
 
@@ -104,11 +111,14 @@ const { t } = useI18n()
 const router = useRouter()
 const operationFlow = useWorkflowStore()
 const { loadWorkspace } = useWorkspace()
+const depths: CheckoutDepth[] = ['infinity', 'immediates', 'files', 'empty']
 
 const form = reactive({
   url: '',
   path: '',
   revision: undefined as number | undefined,
+  depth: 'infinity' as CheckoutDepth,
+  ignoreExternals: false,
 })
 
 const loading = ref(false)
@@ -128,25 +138,26 @@ const selectDirectory = async () => {
 }
 
 const doCheckout = async () => {
-  if (operationFlow.busy || !form.url || !form.path) {
+  if (operationFlow.busy || !form.url.trim() || !form.path.trim()) {
     return
   }
 
   loading.value = true
   output.value = ''
   outputSucceeded.value = false
+  const request = { ...form, url: form.url.trim(), path: form.path.trim() }
 
   try {
     const result = await operationFlow.perform(
       t('common.checkout'),
-      () => svnCheckout(form.url, form.path, form.revision),
+      () => svnCheckout(request.url, request.path, request.revision, request.depth, request.ignoreExternals),
       true,
       false
     )
     output.value = result.output
     outputSucceeded.value = true
 
-    if (await loadWorkspace(form.path)) await router.push({ name: 'workspace' })
+    if (await loadWorkspace(request.path)) await router.push({ name: 'workspace' })
   } catch (err) {
     output.value = `${t('common.error')}：${err}`
     outputSucceeded.value = false
@@ -159,6 +170,8 @@ const resetForm = () => {
   form.url = ''
   form.path = ''
   form.revision = undefined
+  form.depth = 'infinity'
+  form.ignoreExternals = false
   output.value = ''
   outputSucceeded.value = false
 }

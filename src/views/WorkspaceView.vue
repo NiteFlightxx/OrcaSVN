@@ -380,6 +380,9 @@
           :label="$t('sourceUI.resizeCommit')"
         />
         <div v-if="!conflictsMode" class="workspace-commit-composer">
+          <small v-if="flow.branchName || workspaceStore.svnInfo?.url" :title="workspaceStore.svnInfo?.url">
+            {{ $t('appFlow.commitTarget', { branch: flow.branchName || workspaceStore.svnInfo?.url }) }}
+          </small>
           <CommitMessageEditor compact :disabled="flow.busy" />
           <div class="commit-action-row">
             <small role="status" :title="$t('experience.latest')">{{

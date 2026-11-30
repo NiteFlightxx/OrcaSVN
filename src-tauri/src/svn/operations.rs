@@ -89,24 +89,57 @@ fn build_diff_args(
     Ok(args)
 }
 
-pub async fn checkout(url: &str, path: &str, revision: Option<u64>) -> Result<String, SvnError> {
-    let mut args: Vec<String> = vec!["checkout".to_string(), url.to_string(), path.to_string()];
+pub async fn checkout(
+    url: &str,
+    path: &str,
+    revision: Option<u64>,
+    depth: Option<&str>,
+    ignore_externals: bool,
+) -> Result<String, SvnError> {
+    let mut args = vec!["checkout".to_owned()];
 
     if let Some(rev) = revision {
-        args.insert(1, "-r".to_string());
-        args.insert(2, rev.to_string());
+        args.extend(["-r".into(), rev.to_string()]);
+    }
+    if let Some(depth) = depth {
+        if !["empty", "files", "immediates", "infinity"].contains(&depth) {
+            return Err(SvnError::CommandFailed("Invalid checkout depth".into()));
+        }
+        args.extend(["--depth".into(), depth.into()]);
+    }
+    if ignore_externals {
+        args.push("--ignore-externals".into());
     }
 
+    args.extend(["--".into(), url.into(), path.into()]);
     let args_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     execute_svn(&args_refs, None).await
 }
 
 pub async fn update(path: &str, revision: Option<u64>) -> Result<String, SvnError> {
-    let mut args: Vec<String> = vec!["update".to_string()];
+    update_paths(path, revision, &[]).await
+}
+
+pub async fn update_paths(
+    path: &str,
+    revision: Option<u64>,
+    paths: &[String],
+) -> Result<String, SvnError> {
+    let mut args = vec!["update".to_owned(), "--accept".into(), "postpone".into()];
 
     if let Some(rev) = revision {
         args.push("-r".to_string());
         args.push(rev.to_string());
+    }
+    if !paths.is_empty() {
+        args.push("--ignore-externals".into());
+        append_targets(
+            &mut args,
+            &paths
+                .iter()
+                .map(|path| format!("{path}@"))
+                .collect::<Vec<_>>(),
+        );
     }
 
     let args_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();

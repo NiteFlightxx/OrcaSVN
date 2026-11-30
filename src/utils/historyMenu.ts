@@ -6,6 +6,7 @@ export interface HistoryActionRequest {
   expectedUrl: string
   source: string
   entries: SvnLogEntry[]
+  revision?: number
 }
 export interface HistoryMenuContext {
   count: number

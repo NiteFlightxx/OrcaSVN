@@ -2,7 +2,7 @@
   <el-dialog
     class="branch-operation-dialog"
     :align-center="true"
-    :model-value="Boolean(flow.switchRequest || flow.plan)"
+    :model-value="!backgrounded && Boolean(flow.switchRequest || flow.plan)"
     :title="
       $t(
         isSwitch
@@ -116,7 +116,8 @@
       flow.commandOutput
     }}</pre>
     <template #footer
-      ><el-button :disabled="executing" @click="close">{{ $t('common.cancel') }}</el-button
+      ><el-button v-if="executing && !isSwitch" @click="backgrounded = true">{{ $t('updateProgress.background') }}</el-button>
+      <el-button v-else :disabled="executing" @click="close">{{ $t('common.cancel') }}</el-button
       ><el-button
         v-if="isSwitch && error"
         :disabled="executing || loading || flow.busy"
@@ -144,6 +145,7 @@ const flow = useWorkflowStore(),
   workspace = useWorkspaceStore()
 const loading = ref(false),
   executing = ref(false),
+  backgrounded = ref(false),
   error = ref('')
 const displayedKind = ref('switch')
 let generation = 0,
@@ -224,6 +226,9 @@ async function execute() {
   const plan = flow.plan,
     originalWorkspace = workspace.currentPath
   if (!plan || !canExecute.value) return
+  const merge = ['cherry-pick', 'reverse-merge', 'branch-merge'].includes(plan.kind)
+  const message = `${plan.kind === 'reverse-merge' ? 'Reverse merge' : 'Merge'} ${plan.source} ${(plan.revisions?.length ? plan.revisions : [plan.revision]).map((r) => 'r' + r).join(', ')}`
+  if (merge) flow.mergeReview = null
   executing.value = true
   error.value = ''
   try {
@@ -237,6 +242,12 @@ async function execute() {
       ),
       () => repositoryExecute(plan.id)
     )
+    if (merge && backgrounded.value) {
+      flow.mergeReview = { workspace: result.root, branch: plan.identity.url, conflicts: result.conflicts }
+      if (flow.plan === plan) flow.plan = null
+      if (result.error && workspace.currentPath === originalWorkspace) ElMessage.error(result.error)
+      return
+    }
     if (disposed || workspace.currentPath !== originalWorkspace) return
     if (workspace.currentPath !== result.root) await useWorkspace().loadWorkspace(result.root)
     if (result.identity) {
@@ -269,12 +280,12 @@ async function execute() {
       await router.push({ name: 'conflicts' })
       return
     }
-    if (['cherry-pick', 'reverse-merge', 'branch-merge'].includes(plan.kind)) {
+    if (merge) {
       sessionStorage.setItem(
         'orca_merge_message',
         JSON.stringify({
           root: plan.identity.root,
-          message: `${plan.kind === 'reverse-merge' ? 'Reverse merge' : 'Merge'} ${plan.source} ${(plan.revisions?.length ? plan.revisions : [plan.revision]).map((r) => 'r' + r).join(', ')}`,
+          message,
         })
       )
       await router.push({
@@ -288,12 +299,14 @@ async function execute() {
     }
     ElMessage.success(t(plan.kind === 'switch' ? 'branchUI.switched' : 'flow.completed'))
   } catch (e) {
+    if (merge && backgrounded.value && flow.plan === plan) flow.plan = null
     if (!disposed && workspace.currentPath === originalWorkspace) {
       error.value = String(e)
       flow.plan = null
       if (plan.kind !== 'switch') ElMessage.error(String(e))
     }
   } finally {
+    backgrounded.value = false
     executing.value = false
   }
 }

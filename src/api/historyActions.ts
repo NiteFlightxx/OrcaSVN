@@ -1,4 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { SvnInfo } from '@/types'
+export const historyDirectoryHead = (path: string, source: string, expectedUrl: string) =>
+  invoke<SvnInfo>('history_directory_head', { path, source, expectedUrl })
 export const historyCopy = (
   path: string,
   source: string,

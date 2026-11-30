@@ -24,6 +24,14 @@
       <span v-if="currentFile" class="progress-file" :title="currentFile">{{ currentFile }}</span>
     </div>
     <div v-if="expanded" class="activity-records">
+      <div class="activity-record-heading">
+        <template v-if="canResumeUpdate && !updateFeedback.running">
+          <el-button v-if="updateFeedback.state === 'conflicts'" size="small" @click="emit('review-update')">{{ $t('appFlow.reviewConflicts') }}</el-button>
+          <el-button v-if="updateFeedback.state === 'failed'" size="small" @click="emit('retry-update')">{{ $t('appFlow.retryUpdate') }}</el-button>
+        </template>
+        <el-button v-if="canReviewMerge" size="small" @click="emit('review-merge')">{{ $t('appFlow.reviewMerge') }}</el-button>
+        <router-link :to="{ name: 'recovery' }">{{ $t('appFlow.recovery') }}</router-link>
+      </div>
       <SvnOutputDetails v-if="flow.busy && flow.commandOutput" :text="flow.commandOutput" live />
       <article v-for="record in flow.activities" :key="record.id">
         <div class="activity-record-heading">
@@ -55,13 +63,15 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { svnUpdateFeedback as updateFeedback } from '@/composables/useSvnUpdate'
 import { useWorkflowStore } from '@/stores/workflows'
 import { repositoryActivities, repositoryUndo } from '@/api/workflows'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import SvnOutputDetails from './SvnOutputDetails.vue'
+defineProps<{ canResumeUpdate: boolean; canReviewMerge: boolean }>()
+const emit = defineEmits<{ 'review-update': []; 'retry-update': []; 'review-merge': [] }>()
 const flow = useWorkflowStore(),
   expanded = ref(false),
   history = ref<Record<string, unknown>[]>([])
@@ -99,13 +109,15 @@ async function undo(id: string) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(String(e))
   }
 }
-onMounted(async () => {
+async function loadHistory() {
   try {
     history.value = await repositoryActivities()
   } catch {
     /* Current operations remain visible if history cannot be read. */
   }
-})
+}
+onMounted(loadHistory)
+watch(() => flow.busy, (busy) => { if (!busy && expanded.value) void loadHistory() })
 </script>
 <style scoped>
 .operation-progress {

@@ -41,6 +41,7 @@ struct Plan {
     expected_url: String,
     selected: Vec<String>,
     nodes: Vec<Node>,
+    cleanup: bool,
 }
 static PLANS: OnceLock<Mutex<HashMap<String, Plan>>> = OnceLock::new();
 #[derive(Serialize)]
@@ -471,9 +472,23 @@ async fn preview_protected(
             node.path
         ));
     }
+    store_plan(Plan {
+        created: Instant::now(),
+        identity,
+        workspace: path.to_string(),
+        workspace_prefix: prefix.to_string_lossy().replace('\\', "/"),
+        expected_url: expected_url.to_string(),
+        selected,
+        nodes,
+        cleanup: false,
+    })
+}
+
+fn store_plan(plan: Plan) -> w::Result<Preview> {
     let result = Preview {
         id: w::id(),
-        nodes: nodes
+        nodes: plan
+            .nodes
             .iter()
             .map(|node| PreviewNode {
                 path: node.path.clone(),
@@ -491,19 +506,104 @@ async fn preview_protected(
     if plans.len() >= 32 {
         return Err("Too many pending discard confirmations; retry later".into());
     }
-    plans.insert(
-        result.id.clone(),
-        Plan {
-            created: Instant::now(),
-            identity,
-            workspace: path.to_string(),
-            workspace_prefix: prefix.to_string_lossy().replace('\\', "/"),
-            expected_url: expected_url.to_string(),
-            selected,
-            nodes,
-        },
-    );
+    plans.insert(result.id.clone(), plan);
     Ok(result)
+}
+
+async fn capture_cleanup(identity: &w::Identity, selected: &[String]) -> w::Result<Vec<Node>> {
+    let root = &identity.root;
+    let mut paths = BTreeSet::new();
+    for target in selected {
+        w::safe_child(Path::new(root), target)?;
+        paths.insert(target.clone());
+        for ancestor in Path::new(target)
+            .ancestors()
+            .skip(1)
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            paths.insert(ancestor.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    let paths: Vec<_> = paths.into_iter().collect();
+    let mut statuses = BTreeMap::new();
+    for group in target_batches(&paths) {
+        let xml = run_targets(
+            root,
+            &[
+                "status",
+                "--xml",
+                "--verbose",
+                "--no-ignore",
+                "--ignore-externals",
+                "--depth",
+                "empty",
+            ],
+            group,
+        )
+        .await?;
+        for entry in svn::parse_status_xml(&xml).map_err(|e| e.to_string())? {
+            if entry.switched
+                || entry.history
+                || !["normal", "modified", "none", "unversioned", "ignored"]
+                    .contains(&entry.status_code.as_str())
+            {
+                return Err(format!(
+                    "Resolve the SVN state before cleaning: {}",
+                    entry.path
+                ));
+            }
+            statuses.insert(entry.path, entry.status_code);
+        }
+    }
+    let mut nodes = BTreeMap::new();
+    for path in selected {
+        if !statuses
+            .get(path)
+            .is_some_and(|status| ["unversioned", "ignored"].contains(&status.as_str()))
+        {
+            return Err(format!("Select an unversioned or ignored path: {path}"));
+        }
+        w::ensure_owned(root, path).await?;
+        walk(Path::new(root), path, &mut nodes)?;
+    }
+    Ok(nodes.into_values().collect())
+}
+
+#[tauri::command]
+pub async fn preview_local_cleanup(
+    path: String,
+    expected_url: String,
+    files: Vec<String>,
+) -> w::Result<Preview> {
+    if files.is_empty() || files.len() > 50 {
+        return Err("Select between 1 and 50 local paths".into());
+    }
+    let identity = w::identity(&path).await?;
+    if svn::info(&path).await.map_err(|e| e.to_string())?.url != expected_url {
+        return Err("Working-copy source changed; reopen cleanup".into());
+    }
+    let workspace = fs::canonicalize(&path).map_err(|e| e.to_string())?;
+    let root = fs::canonicalize(&identity.root).map_err(|e| e.to_string())?;
+    let prefix = workspace
+        .strip_prefix(root)
+        .map_err(|_| "Outside working copy")?;
+    let mut selected = BTreeSet::new();
+    for file in files {
+        w::safe_child(&workspace, &file)?;
+        selected.insert(prefix.join(file).to_string_lossy().replace('\\', "/"));
+    }
+    let selected: Vec<_> = selected.into_iter().collect();
+    let nodes = capture_cleanup(&identity, &selected).await?;
+    store_plan(Plan {
+        created: Instant::now(),
+        identity,
+        workspace: path,
+        expected_url,
+        selected,
+        nodes,
+        workspace_prefix: prefix.to_string_lossy().replace('\\', "/"),
+        cleanup: true,
+    })
 }
 pub async fn execute(id: &str) -> w::Result<Outcome> {
     let plan = PLANS
@@ -518,9 +618,22 @@ pub async fn execute(id: &str) -> w::Result<Outcome> {
     let root = &plan.identity.root;
     let _guard = w::acquire_identity(&plan.identity)?;
     if w::identity(root).await? != plan.identity
-        || capture(&plan.identity, &plan.selected).await? != plan.nodes
+        || (!plan.workspace_prefix.is_empty()
+            && svn::info(&plan.workspace)
+                .await
+                .map_err(|e| e.to_string())?
+                .url
+                != plan.expected_url)
     {
         return Err("Files, properties or branch changed after preview; nothing discarded".into());
+    }
+    let nodes = if plan.cleanup {
+        capture_cleanup(&plan.identity, &plan.selected).await?
+    } else {
+        capture(&plan.identity, &plan.selected).await?
+    };
+    if nodes != plan.nodes {
+        return Err("Files or properties changed after preview; nothing discarded".into());
     }
     let mut outcome = Outcome {
         completed_paths: Vec::new(),

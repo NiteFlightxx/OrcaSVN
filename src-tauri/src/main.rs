@@ -624,11 +624,20 @@ async fn svn_checkout(
     url: String,
     path: String,
     revision: Option<u64>,
+    depth: Option<String>,
+    ignore_externals: Option<bool>,
 ) -> Result<CommandResult, String> {
-    svn::checkout(&url, &path, revision)
-        .await
-        .map(success_output)
-        .map_err(|e| e.to_string())
+    workflows::valid_url(&url)?;
+    svn::checkout(
+        &url,
+        &path,
+        revision,
+        depth.as_deref(),
+        ignore_externals.unwrap_or(false),
+    )
+    .await
+    .map(success_output)
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -637,6 +646,27 @@ async fn svn_update(
     revision: Option<u64>,
     expected_url: Option<String>,
 ) -> Result<CommandResult, String> {
+    run_workspace_update(path, revision, expected_url, Vec::new()).await
+}
+
+#[tauri::command]
+async fn svn_update_selection(
+    path: String,
+    targets: Vec<String>,
+    expected_url: String,
+) -> Result<CommandResult, String> {
+    if targets.is_empty() || targets.len() > 50 || expected_url.is_empty() {
+        return Err("Select between 1 and 50 paths in a verified working copy".into());
+    }
+    run_workspace_update(path, None, Some(expected_url), targets).await
+}
+
+async fn run_workspace_update(
+    path: String,
+    revision: Option<u64>,
+    expected_url: Option<String>,
+    targets: Vec<String>,
+) -> Result<CommandResult, String> {
     let started = std::time::Instant::now();
     let _writer = workflows::acquire(&path).await?;
     if let Some(expected) = expected_url {
@@ -644,9 +674,14 @@ async fn svn_update(
             return Err("Working-copy source changed; review the revision again".into());
         }
     }
+    let targets = validate_update_targets(&path, targets).await?;
     let check_ms = started.elapsed().as_secs_f64() * 1000.;
     let started = std::time::Instant::now();
-    let result = svn::update(&path, revision).await;
+    let result = if targets.is_empty() {
+        svn::update(&path, revision).await
+    } else {
+        svn::update_paths(&path, revision, &targets).await
+    };
     let update_ms = started.elapsed().as_secs_f64() * 1000.;
     // A failed update can already have changed files. Never let an older cached
     // inventory satisfy a later poll, and do not wait for its scan mutex here.
@@ -671,6 +706,46 @@ async fn svn_update(
             }
         })
         .map_err(|e| e.to_string())
+}
+
+async fn validate_update_targets(
+    path: &str,
+    mut targets: Vec<String>,
+) -> Result<Vec<String>, String> {
+    if targets.is_empty() {
+        return Ok(targets);
+    }
+    let workspace = fs::canonicalize(&path).map_err(|e| e.to_string())?;
+    let identity = workflows::identity(path).await?;
+    let root = fs::canonicalize(&identity.root).map_err(|e| e.to_string())?;
+    let base = svn::info(path).await.map_err(|e| e.to_string())?;
+    targets.sort();
+    targets.dedup();
+    let mut roots: Vec<String> = Vec::new();
+    for target in targets {
+        workflows::safe_child(&workspace, &target)?;
+        let xml =
+            workflows::run(path, &["info", "--xml", "--", &workflows::target(&target)]).await?;
+        let owner = workflows::field(&xml, "wcroot-abspath");
+        let mut url = workflows::valid_url(&base.url)?;
+        url.path_segments_mut()
+            .map_err(|_| "Invalid workspace URL")?
+            .pop_if_empty()
+            .extend(target.split('/'));
+        let owned = !owner.is_empty() && fs::canonicalize(owner).is_ok_and(|owner| owner == root);
+        if !owned || workflows::field(&xml, "url") != url.as_str() {
+            return Err(format!(
+                "An external or switched path needs to be updated from its own workspace: {target}"
+            ));
+        }
+        if !roots
+            .iter()
+            .any(|parent| target.starts_with(&format!("{parent}/")))
+        {
+            roots.push(target);
+        }
+    }
+    Ok(roots)
 }
 
 #[tauri::command]
@@ -882,6 +957,17 @@ async fn svn_cleanup(path: String) -> Result<CommandResult, String> {
 }
 
 #[tauri::command]
+async fn svn_cleanup_cache(path: String, expected_url: String) -> Result<CommandResult, String> {
+    let _writer = workflows::acquire(&path).await?;
+    if svn::info(&path).await.map_err(|e| e.to_string())?.url != expected_url {
+        return Err("Working-copy source changed; reopen this action".into());
+    }
+    workflows::run(&path, &["cleanup", "--vacuum-pristines", "--", "."])
+        .await
+        .map(success_output)
+}
+
+#[tauri::command]
 async fn svn_switch(path: String, url: String) -> Result<CommandResult, String> {
     let _writer = workflows::acquire(&path).await?;
     svn::switch_cmd(&path, &url)
@@ -1026,6 +1112,7 @@ fn main() {
             svn_tools::svn_workspace_action,
             file_actions::workspace_item_details,
             discard::preview_workspace_discard,
+            discard::preview_local_cleanup,
             discard::execute_workspace_discard,
             discard::cancel_workspace_discard,
             file_actions::open_workspace_item,
@@ -1057,6 +1144,11 @@ fn main() {
             conflict_review::conflict_children,
             tree_resolution::preview_tree_resolution,
             tree_resolution::execute_tree_resolution,
+            tree_resolution::tree_recovery_list,
+            tree_resolution::tree_recovery_files,
+            tree_resolution::tree_recovery_folder,
+            tree_resolution::tree_recovery_export,
+            tree_resolution::tree_recovery_retry,
             property_resolution::preview_property_resolution,
             property_resolution::execute_property_resolution,
             workflows::repository_resolve,
@@ -1066,7 +1158,9 @@ fn main() {
             launch_workspace_path,
             svn_checkout,
             svn_update,
+            svn_update_selection,
             history_actions::history_copy,
+            history_actions::history_directory_head,
             history_actions::history_checkout,
             history_actions::history_edit_message,
             history_actions::history_export_patches,
@@ -1089,6 +1183,7 @@ fn main() {
             svn_revert,
             svn_resolve,
             svn_cleanup,
+            svn_cleanup_cache,
             svn_switch,
             svn_merge,
             open_workspace_target,

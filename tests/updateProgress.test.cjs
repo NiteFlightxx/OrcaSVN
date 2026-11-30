@@ -60,7 +60,7 @@ test('a failed local scan keeps the native update result and reports stale statu
   assert.equal(h.feedback.verification, 'failed')
 })
 
-test('backgrounding does not cancel the command and a failure reopens the result with its output',async()=>{
+test('backgrounding keeps a failed update available without reopening the dialog',async()=>{
   const h=harness(), pending=h.updateWorkspace()
   h.flow.commandOutput='U    Content/A.uasset\n'
   h.feedback.visible=false
@@ -69,7 +69,7 @@ test('backgrounding does not cancel the command and a failure reopens the result
   await pending
   assert.equal(h.feedback.state,'failed')
   assert.equal(h.feedback.running,false)
-  assert.equal(h.feedback.visible,true)
+  assert.equal(h.feedback.visible,false)
   assert.match(h.feedback.output,/A.uasset/)
   assert.match(h.feedback.error,/connection interrupted/)
   assert.equal(h.calls.some(call=>call[0]==='success'),false)
@@ -78,13 +78,13 @@ test('backgrounding does not cancel the command and a failure reopens the result
   h.verification.resolve(true)
 })
 
-test('conflict results remain visible and preserve paths without a success notification',async()=>{
+test('background conflict results retain paths without reopening or announcing success',async()=>{
   const h=harness(),pending=h.updateWorkspace()
   h.feedback.visible=false
   h.update.resolve({success:true,output:'C    Content/A.uasset',conflicts:['Content/A.uasset']})
   await pending
   assert.equal(h.feedback.state,'conflicts')
-  assert.equal(h.feedback.visible,true)
+  assert.equal(h.feedback.visible,false)
   assert.deepEqual(Array.from(h.feedback.conflicts),['Content/A.uasset'])
   assert.equal(h.calls.some(call=>call[0]==='warning'),true)
   assert.equal(h.calls.some(call=>call[0]==='success'),false)

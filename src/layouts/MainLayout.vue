@@ -124,6 +124,17 @@
           <el-icon :class="{ 'is-loading': updating }"><RefreshRight /></el-icon
           ><span>{{ $t('menu.update') }}</span>
         </button>
+        <el-dropdown trigger="click" :disabled="!workspaceStore.svnInfo?.url || workflow.busy" @command="handleShellCommand">
+          <button class="tool-button icon-only options-button" :aria-label="$t('appFlow.updateOptions')" :title="$t('appFlow.updateOptions')" :disabled="!workspaceStore.svnInfo?.url || workflow.busy">
+            <el-icon><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="update-revision">{{ $t('appFlow.updateRevision') }}</el-dropdown-item>
+              <el-dropdown-item command="update-paths">{{ $t('appFlow.updatePaths') }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <button
           class="tool-button"
           :disabled="!workspaceStore.currentPath || workflow.busy"
@@ -133,6 +144,18 @@
         >
           <el-icon><Brush /></el-icon><span>{{ $t('common.cleanup') }}</span>
         </button>
+        <el-dropdown trigger="click" :disabled="!workspaceStore.svnInfo?.url || workflow.busy" @command="handleShellCommand">
+          <button class="tool-button icon-only options-button" :aria-label="$t('appFlow.cleanupOptions')" :title="$t('appFlow.cleanupOptions')" :disabled="!workspaceStore.svnInfo?.url || workflow.busy">
+            <el-icon><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="cleanup-cache">{{ $t('appFlow.cleanupCache') }}</el-dropdown-item>
+              <el-dropdown-item command="cleanup-paths">{{ $t('appFlow.cleanupPaths') }}</el-dropdown-item>
+              <el-dropdown-item command="recovery">{{ $t('appFlow.recovery') }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
       <button
         class="repository-identity"
@@ -318,7 +341,28 @@
       @close="tabMenu.visible = false"
     />
     <OperationDialog />
-    <UpdateProgressDialog />
+    <UpdateProgressDialog :can-resume="canResumeUpdate" @review="reviewUpdateConflicts" @retry="retryUpdate" />
+    <el-dialog v-if="updateRequest" :model-value="true" :title="$t('appFlow.' + updateRequest.kind)"
+      width="min(550px, 94vw)" @close="closeUpdateRequest">
+      <p>{{ updateRequest.branch }}</p>
+      <p>{{ $t('appFlow.' + updateRequest.kind + 'Hint') }}</p>
+      <el-input v-if="updateRequest.kind !== 'cleanupCache' && !cleanupPreview" v-model="updateInput"
+        :aria-label="$t('appFlow.' + updateRequest.kind)"
+        :type="updateRequest.kind === 'updateRevision' ? 'text' : 'textarea'"
+        :placeholder="updateRequest.kind === 'updateRevision' ? '12345' : 'Plugins/Example'" />
+      <template v-if="cleanupPreview">
+        <p>{{ $t('appFlow.cleanupAffected', { count: cleanupPreview.nodes.length }) }}</p>
+        <ul class="cleanup-scope"><li v-for="node in cleanupPreview.nodes" :key="node.path">{{ node.path }}</li></ul>
+      </template>
+      <p v-if="updateInputError" role="alert">{{ updateInputError }}</p>
+      <template #footer>
+        <el-button @click="closeUpdateRequest">{{ $t('common.cancel') }}</el-button>
+        <el-button :type="cleanupPreview ? 'danger' : 'primary'" :loading="cleanupChecking"
+          :disabled="workflow.busy" @click="submitUpdateRequest">{{
+            $t(cleanupPreview ? 'common.delete' : updateRequest.kind === 'cleanupPaths' ? 'appFlow.previewCleanup' : 'common.confirm')
+          }}</el-button>
+      </template>
+    </el-dialog>
     <el-dialog
       v-model="preferencesVisible"
       :title="$t('menu.settings')"
@@ -335,7 +379,8 @@
       >
     </el-dialog>
     <div class="shell-bottom">
-      <ActivityPanel />
+      <ActivityPanel :can-resume-update="canResumeUpdate" :can-review-merge="canReviewMerge"
+        @review-update="reviewUpdateConflicts" @retry-update="retryUpdate" @review-merge="reviewMerge" />
       <footer class="fork-status">
         <span class="status-path" :title="workspaceStore.currentPath || ''">{{
           workspaceStore.currentPath || $t('workspace.noWorkspace')
@@ -376,13 +421,16 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { launchWorkspacePath, openWorkspaceTarget, svnCleanup, type OpenWorkspaceTarget } from '@/api/svn'
+import {
+  cancelWorkspaceDiscard, executeWorkspaceDiscard, launchWorkspacePath, openWorkspaceTarget,
+  previewLocalCleanup, svnCleanup, svnCleanupCache, type DiscardPreview, type OpenWorkspaceTarget,
+} from '@/api/svn'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useStashStore } from '@/stores/stash'
 import { useWorkspace } from '@/composables/useWorkspace'
 import { useWorkspaceErrorToast } from '@/composables/useWorkspaceErrorToast'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
-import { useSvnUpdate } from '@/composables/useSvnUpdate'
+import { useSvnUpdate, svnUpdateFeedback } from '@/composables/useSvnUpdate'
 import { useAutomaticBinaryResolution } from '@/composables/useAutomaticBinaryResolution'
 import { persistRepositoryUi, repositoryUi, reorderTabs, tabsToClose } from '@/utils/repositoryUi'
 import FileContextMenu from '@/components/FileContextMenu.vue'
@@ -407,6 +455,99 @@ const stashStore = useStashStore()
 const workflow = useWorkflowStore()
 onUnmounted(useAutomaticBinaryResolution())
 const { updateWorkspace, updating } = useSvnUpdate()
+const updateRequest = ref<{ kind: 'updateRevision' | 'updatePaths' | 'cleanupCache' | 'cleanupPaths'; workspace: string; branch: string } | null>(null)
+const updateInput = ref('')
+const updateInputError = ref('')
+const cleanupPreview = ref<DiscardPreview | null>(null)
+const cleanupChecking = ref(false)
+function closeUpdateRequest() {
+  const id = cleanupPreview.value?.id
+  cleanupPreview.value = null
+  updateRequest.value = null
+  if (id) void cancelWorkspaceDiscard(id).catch(() => {})
+}
+const canResumeUpdate = computed(() => Boolean(svnUpdateFeedback?.branch) &&
+  svnUpdateFeedback.workspace === workspaceStore.currentPath &&
+  svnUpdateFeedback.branch === workspaceStore.svnInfo?.url && !workflow.busy)
+const canReviewMerge = computed(() => Boolean(workflow.mergeReview) && !workflow.busy &&
+  workflow.mergeReview?.workspace === workspaceStore.currentPath &&
+  workflow.mergeReview?.branch === workspaceStore.svnInfo?.url)
+async function reviewMerge() {
+  const result = workflow.mergeReview
+  if (!result || !canReviewMerge.value) return
+  if (workspaceStore.statusIsStale) await refreshStatus()
+  if (!canReviewMerge.value || workflow.mergeReview !== result) return
+  if (workspaceStore.conflictedCount || (workspaceStore.statusIsStale && result.conflicts.length)) {
+    void navigateTo('conflicts')
+    return
+  }
+  void navigateTo('workspace')
+}
+function reviewUpdateConflicts() {
+  if (!canResumeUpdate.value) return
+  svnUpdateFeedback.visible = false
+  void navigateTo('conflicts')
+}
+function retryUpdate() {
+  if (!canResumeUpdate.value || svnUpdateFeedback.state !== 'failed') return
+  void updateWorkspace(svnUpdateFeedback.revision, [...svnUpdateFeedback.targets])
+}
+async function submitUpdateRequest() {
+  const request = updateRequest.value
+  if (!request || workflow.busy || cleanupChecking.value || request.workspace !== workspaceStore.currentPath ||
+      request.branch !== workspaceStore.svnInfo?.url) return
+  const value = updateInput.value.trim()
+  const fromPaths = request.kind === 'updatePaths' || request.kind === 'cleanupPaths'
+  const paths = fromPaths
+    ? value.split(/\r?\n/).map((line) => line.trim().replace(/\\/g, '/')).filter(Boolean)
+    : []
+  const revision = request.kind === 'updateRevision' ? Number(value) : undefined
+  if ((revision !== undefined && (!/^\d+$/.test(value) || !Number.isSafeInteger(revision))) ||
+      (fromPaths && (!paths.length || paths.length > 50))) {
+    updateInputError.value = t('appFlow.invalidScope')
+    return
+  }
+  if (request.kind === 'cleanupPaths') {
+    const id = cleanupPreview.value?.id
+    if (id) {
+      cleanupPreview.value = null
+      closeUpdateRequest()
+      try {
+        const result = await workflow.perform(t('appFlow.cleanupPaths'), async () => {
+          const outcome = await executeWorkspaceDiscard(id)
+          if (workspaceStore.currentPath === request.workspace && workspaceStore.svnInfo?.url === request.branch &&
+              !(await useWorkspace().applyStatusPatch(outcome.status))) workflow.refreshWarning = true
+          return { ...outcome, output: outcome.completedPaths.join('\n') }
+        }, true, false)
+        if (result.error && workspaceStore.currentPath === request.workspace) workspaceStore.setError(result.error)
+      } catch (error) {
+        workspaceStore.setError(String(error))
+      }
+      return
+    }
+    cleanupChecking.value = true
+    updateInputError.value = ''
+    try {
+      const preview = await previewLocalCleanup(request.workspace, request.branch, paths)
+      if (request === updateRequest.value) cleanupPreview.value = preview
+      else void cancelWorkspaceDiscard(preview.id).catch(() => {})
+    } catch (error) {
+      if (request === updateRequest.value) updateInputError.value = String(error)
+    } finally {
+      cleanupChecking.value = false
+    }
+    return
+  }
+  updateRequest.value = null
+  if (request.kind === 'cleanupCache') {
+    try {
+      await workflow.perform(t('appFlow.cleanupCache'),
+        () => svnCleanupCache(request.workspace, request.branch), true, false)
+    } catch (error) {
+      workspaceStore.setError(String(error))
+    }
+  } else await updateWorkspace(revision, paths)
+}
 const { loadWorkspace, openWorkspace, refreshStatus, refreshStatusIfStale, openStartupWorkspace } =
   useWorkspace()
 const preferencesVisible = ref(false)
@@ -425,6 +566,7 @@ const navigationPages = computed(() => [
     count: workspaceStore.statusList.length,
   },
   { name: 'log', label: 'forkUI.allCommits', icon: 'History', shortcut: 'Ctrl+1', count: 0 },
+  { name: 'recovery', label: 'appFlow.recovery', icon: 'RefreshLeft', shortcut: '', count: 0 },
 ])
 const branchSidebar = ref<InstanceType<typeof BranchSidebar> | null>(null)
 const sidebarCollapsed = ref(localStorage.getItem('orcasvn-fork-sidebar-hidden') === 'true')
@@ -639,7 +781,7 @@ const shellMenus = [
       { command: 'cleanup', label: 'svnTools.cleanup', hint: 'svnTools.cleanupHint', repository: true },
       { command: 'branches', label: 'flow.branches', repository: true },
       { command: 'svn-tools', label: 'svnTools.title', repository: true },
-      { command: 'stash', label: 'menu.stash', repository: true },
+      { command: 'recovery', label: 'appFlow.recovery', repository: true },
     ],
   },
 ] as {
@@ -651,6 +793,21 @@ async function handleShellCommand(command: string) {
   if (command === 'sidebar') return toggleSidebar()
   if (command === 'branches') return focusBranches()
   if (command === 'update') return updateWorkspace()
+  const scopedCommands = {
+    'update-revision': 'updateRevision', 'update-paths': 'updatePaths',
+    'cleanup-cache': 'cleanupCache', 'cleanup-paths': 'cleanupPaths',
+  } as const
+  if (Object.prototype.hasOwnProperty.call(scopedCommands, command)) {
+    const workspace = workspaceStore.currentPath, branch = workspaceStore.svnInfo?.url
+    if (!workspace || !branch || workflow.busy) return
+    updateInput.value = ''
+    updateInputError.value = ''
+    updateRequest.value = {
+      kind: scopedCommands[command as keyof typeof scopedCommands],
+      workspace, branch,
+    }
+    return
+  }
   if (command === 'cleanup') {
     const path = workspaceStore.currentPath
     if (!path || workflow.busy) return
@@ -753,6 +910,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.cleanup-scope {
+  max-height: min(42vh, 320px);
+  overflow: auto;
+  padding-inline-start: 24px;
+  overflow-wrap: anywhere;
+}
 .shell-menubar {
   display: flex;
   align-items: center;
@@ -1076,6 +1239,8 @@ button:disabled {
 .tool-button .chevron {
   font-size: var(--app-font-size-2xs);
 }
+.options-button { padding-inline: 4px; }
+.options-button .el-icon { font-size: 12px; }
 .toolbar-divider {
   height: 20px;
   width: 1px;

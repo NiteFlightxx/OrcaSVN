@@ -1,4 +1,5 @@
 import { conflictActionLocales } from './conflictActions'
+import { appFlowLocales } from './appFlow'
 import { updateProgressLocales } from './updateProgress'
 import { historyMenuLocales } from './historyMenu'
 import { commitFlowLocales } from './commitFlow'
@@ -73,6 +74,7 @@ const i18n = createI18n({
   fallbackLocale: 'en-US',
   messages: {
     'zh-CN': {
+      appFlow: appFlowLocales['zh-CN'],
       experience: experienceLocales['zh-CN'],
       branchUI: branchUiLocales['zh-CN'],
       conflictDialog: conflictDialogLocales['zh-CN'],
@@ -149,6 +151,7 @@ const i18n = createI18n({
       svnTools: svnToolsLocales['ko-KR'],
     },
     'en-US': {
+      appFlow: appFlowLocales['en-US'],
       experience: experienceLocales['en-US'],
       branchUI: branchUiLocales['en-US'],
       conflictDialog: conflictDialogLocales['en-US'],

@@ -35,6 +35,8 @@ export interface TreeResolutionPreview {
   nodes: { path: string; kind: string; bytes: number }[]
   incomingNodes: { name: string; kind: string }[]
   keepable: string[]
+  recreated: { deleted: number; added: number } | null
+  oldOnly: string[]
   fingerprint: string
 }
 export interface TreeResolutionResult {
@@ -50,6 +52,27 @@ export const executeTreeResolution = (
   workspace: string,
   selections: { file: string; fingerprint: string; keep: string[] }[]
 ) => invoke<TreeResolutionResult[]>('execute_tree_resolution', { workspace, selections })
+export interface TreeRecoveryRecord {
+  id: string
+  workspace: string
+  branch: string
+  path: string
+  mode: string
+  revision: number
+  phase: string
+  created: number
+  error: string | null
+  retryable: boolean
+}
+export interface TreeRecoveryFile { path: string; bytes: number }
+export const treeRecoveryList = (workspace: string) =>
+  invoke<TreeRecoveryRecord[]>('tree_recovery_list', { workspace })
+export const treeRecoveryFiles = (id: string) => invoke<TreeRecoveryFile[]>('tree_recovery_files', { id })
+export const treeRecoveryFolder = (id: string) => invoke<string>('tree_recovery_folder', { id })
+export const treeRecoveryExport = (id: string, paths: string[], destination: string) =>
+  invoke<number>('tree_recovery_export', { id, paths, destination })
+export const treeRecoveryRetry = (id: string, workspace: string) =>
+  invoke<TreeResolutionResult>('tree_recovery_retry', { id, workspace })
 type PropertyValue = { text: string; binary: boolean }
 export interface PropertyResolutionPreview {
   rows: {

@@ -17,6 +17,109 @@ pub(crate) struct Fixture {
 }
 
 #[test]
+fn application_scoped_update_and_sparse_checkout_respect_targets() {
+    let f = Fixture::new();
+    let url = format!("{}/dev", f.url);
+    let named = "Update @ sample.txt";
+    let target = w::target(named);
+    fs::write(f.root().join(named), "first selected").unwrap();
+    f.svn(Some(&f.dev), &["add", "--", &target]);
+    f.svn(Some(&f.dev), &["commit", "-m", "add scoped update fixture"]);
+    f.svn(Some(&f.dev), &["update"]);
+    let observer = f.temp.join("scoped-update").to_string_lossy().into_owned();
+    f.svn(None, &["checkout", &url, &observer]);
+    f.svn(
+        Some(&f.dev),
+        &["propset", "svn:externals", "^/publish External", "."],
+    );
+    fs::write(f.root().join(named), "second selected").unwrap();
+    fs::write(f.root().join("text.txt"), "second unselected").unwrap();
+    f.svn(Some(&f.dev), &["commit", "-m", "change both files"]);
+    let nested = Path::new(&observer).join("Nested");
+    f.svn(None, &["checkout", &url, nested.to_str().unwrap()]);
+    runtime().block_on(async {
+        let result = crate::svn_update_selection(observer.clone(), vec![named.into()], url.clone())
+            .await
+            .unwrap();
+        assert!(result.success);
+        assert_eq!(
+            fs::read_to_string(Path::new(&observer).join(named)).unwrap(),
+            "second selected"
+        );
+        assert_eq!(
+            fs::read_to_string(Path::new(&observer).join("text.txt")).unwrap(),
+            "base\n"
+        );
+        assert!(
+            crate::svn_update_selection(observer.clone(), vec!["Nested".into()], url.clone())
+                .await
+                .is_err()
+        );
+        let sparse = f.temp.join("sparse-checkout");
+        crate::svn::checkout(&url, sparse.to_str().unwrap(), None, Some("empty"), true)
+            .await
+            .unwrap();
+        assert!(!sparse.join(named).exists());
+        assert!(!sparse.join("External").exists());
+        assert_eq!(
+            w::identity(sparse.to_str().unwrap()).await.unwrap().depth,
+            "empty"
+        );
+        let full = f.temp.join("checkout-without-externals");
+        crate::svn::checkout(&url, full.to_str().unwrap(), None, Some("infinity"), true)
+            .await
+            .unwrap();
+        assert!(full.join(named).exists());
+        assert!(!full.join("External").exists());
+    });
+}
+
+#[test]
+fn local_cleanup_previews_ignored_files_and_revalidates_before_removing() {
+    let f = Fixture::new();
+    let url = format!("{}/dev", f.url);
+    let root = f.root();
+    fs::create_dir(root.join("Scratch")).unwrap();
+    fs::write(root.join("Scratch/cache.dat"), "cache").unwrap();
+    f.svn(Some(&f.dev), &["propset", "svn:ignore", "Scratch", "."]);
+    runtime().block_on(async {
+        let preview = || {
+            crate::discard::preview_local_cleanup(
+                f.dev.clone(),
+                url.clone(),
+                vec!["Scratch".into()],
+            )
+        };
+        let plan = preview().await.unwrap();
+        assert!(plan
+            .nodes
+            .iter()
+            .any(|node| node.path == "Scratch/cache.dat"));
+        assert!(crate::discard::preview_local_cleanup(
+            f.dev.clone(),
+            url.clone(),
+            vec!["text.txt".into()]
+        )
+        .await
+        .is_err());
+        fs::write(root.join("Scratch/cache.dat"), "changed since preview").unwrap();
+        assert!(crate::discard::execute(&plan.id).await.is_err());
+        assert!(root.join("Scratch/cache.dat").exists());
+        let result = crate::discard::execute(&preview().await.unwrap().id)
+            .await
+            .unwrap();
+        assert!(result.error.is_none(), "{:?}", result.error);
+        assert!(!root.join("Scratch").exists());
+        assert_eq!(fs::read_to_string(root.join("text.txt")).unwrap(), "base\n");
+        assert!(w::local_status(&f.dev, false)
+            .await
+            .unwrap()
+            .iter()
+            .any(|row| row.path == "." && row.prop_status == "modified"));
+    });
+}
+
+#[test]
 fn svn_tools_schedule_local_operations_and_respect_working_copy_boundaries() {
     use crate::svn_tools::{run, Action};
     let f = Fixture::new();

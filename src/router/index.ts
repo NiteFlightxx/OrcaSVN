@@ -51,6 +51,12 @@ const router = createRouter({
           meta: { title: 'menu.diff' },
         },
         {
+          path: 'recovery',
+          name: 'recovery',
+          component: () => import('@/views/RecoveryView.vue'),
+          meta: { title: 'appFlow.recovery' },
+        },
+        {
           path: 'stash',
           name: 'stash',
           component: () => import('@/views/StashView.vue'),

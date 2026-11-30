@@ -57,6 +57,20 @@ async fn at(path: &str, source: &str, revision: u64, uuid: &str) -> w::Result<cr
 }
 
 #[tauri::command]
+pub async fn history_directory_head(
+    path: String,
+    source: String,
+    expected_url: String,
+) -> w::Result<crate::SvnInfo> {
+    let identity = checked(&path, &expected_url).await?;
+    let (info, uuid) = w::remote(&path, &source).await?;
+    if uuid != identity.uuid {
+        return Err("The selected directory is in a different repository".into());
+    }
+    Ok(info)
+}
+
+#[tauri::command]
 pub async fn history_copy(
     path: String,
     source: String,

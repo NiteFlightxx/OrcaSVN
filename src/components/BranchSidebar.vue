@@ -114,20 +114,23 @@
       @close="branchMenu.visible = false"
     />
     <BranchManagerDialog v-if="manager" :initial-mode="manager" @close="manager = null" />
+    <HistoryActionDialog v-if="copyRequest" :request="copyRequest" @close="copyRequest = null" />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
+import { computed, defineAsyncComponent, ref, watch, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import FileContextMenu from './FileContextMenu.vue'
 import BranchManagerDialog from './BranchManagerDialog.vue'
 import type { FileMenuItem } from '@/utils/fileMenu'
+import type { HistoryActionRequest } from '@/utils/historyMenu'
 import { branchKey, uniqueBranches } from '@/utils/branches'
 import { writeClipboardText } from '@/utils/clipboard'
 import { useWorkflowStore } from '@/stores/workflows'
 import { useWorkspaceStore } from '@/stores/workspace'
+const HistoryActionDialog = defineAsyncComponent(() => import('./HistoryActionDialog.vue'))
 const flow = useWorkflowStore(),
   workspace = useWorkspaceStore(),
   router = useRouter(),
@@ -136,6 +139,7 @@ const filter = ref(''),
   loading = ref(false),
   selectedUrl = ref(''),
   manager = ref<'add' | 'browse' | null>(null)
+const copyRequest = ref<HistoryActionRequest | null>(null)
 const sortMode = ref(localStorage.getItem('orcasvn-branch-sort') || 'name'),
   groupPaths = ref(localStorage.getItem('orcasvn-branch-group') === 'true')
 watch([sortMode, groupPaths], () => {
@@ -193,6 +197,8 @@ const branchMenuItems = computed<FileMenuItem[]>(() => [
     disabled: flow.busy || isCurrent(branchMenu.url) || !flow.identity,
   },
   { id: 'branch-history', label: t('fileMenu.history') },
+  { id: 'createBranch', label: t('historyMenu.createBranch'), disabled: flow.busy || loading.value, separator: true },
+  { id: 'createTag', label: t('historyMenu.createTag'), disabled: flow.busy || loading.value },
   {
     id: 'branch-favorite',
     label: t(isFavorite(branchMenu.url) ? 'branchUI.unfavorite' : 'flow.favorite'),
@@ -232,7 +238,22 @@ async function runBranchAction(action: string) {
   )
     return
   if (action === 'branch-history') browseHistory(url)
-  else if (action === 'branch-switch') prepare(url)
+  else if ((action === 'createBranch' || action === 'createTag') && path && workspace.svnInfo?.url) {
+    const expectedUrl = workspace.svnInfo.url
+    const isCurrentSource = () => workspace.currentPath === path && workspace.svnInfo?.url === expectedUrl
+    loading.value = true
+    try {
+      const { historyDirectoryHead } = await import('@/api/historyActions')
+      const head = await historyDirectoryHead(path, url, expectedUrl)
+      if (isCurrentSource()) {
+        copyRequest.value = { action, source: head.url, revision: head.revision, entries: [], path, expectedUrl }
+      }
+    } catch (error) {
+      if (isCurrentSource()) ElMessage.error(String(error))
+    } finally {
+      loading.value = false
+    }
+  } else if (action === 'branch-switch') prepare(url)
   else if (action === 'branch-browse') {
     manager.value = 'browse'
     await flow.browse(url)

@@ -29,6 +29,13 @@
           r{{ row.preview.revision }} · {{ row.preview.url }}
         </p>
         <p v-if="row.preview.movedTo">{{ row.preview.movedTo }}</p>
+        <p v-if="row.preview.recreated">
+          {{ $t('appFlow.recreated', row.preview.recreated) }}
+        </p>
+        <details v-if="row.preview.oldOnly.length">
+          <summary>{{ $t('appFlow.oldOnly', { count: row.preview.oldOnly.length }) }}</summary>
+          <ul class="affected"><li v-for="name in row.preview.oldOnly" :key="name">{{ name }}</li></ul>
+        </details>
         <details v-if="row.preview.nodes.length">
           <summary>{{ $t('treeResolution.affected', { count: row.preview.nodes.length }) }}</summary>
           <ul class="affected">
@@ -61,6 +68,9 @@
         <el-button v-if="results.get(row.file)?.recovery" size="small" @click="openRecovery(row.file)">
           {{ $t('treeResolution.recovery') }}
         </el-button>
+        <el-button v-if="results.get(row.file)?.recovery" size="small" @click="reviewRecovery(row.file)">
+          {{ $t('appFlow.operationDetails') }}
+        </el-button>
       </template>
       <p v-else-if="finished && attempted.has(row.file)" class="problem">
         {{ $t('treeResolution.notRun') }}
@@ -86,6 +96,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import {
   executeTreeResolution,
   previewTreeResolution,
@@ -100,6 +111,7 @@ import { useWorkflowStore } from '@/stores/workflows'
 const props = defineProps<{ workspace: string; branch: string; files: string[]; replacement?: boolean }>()
 const emit = defineEmits<{ close: []; applied: [paths: string[]] }>()
 const { t } = useI18n()
+const router = useRouter()
 const workspace = useWorkspaceStore()
 const flow = useWorkflowStore()
 const rows = ref<{ file: string; preview?: TreeResolutionPreview; error?: string; keep: string[] }[]>([])
@@ -183,6 +195,13 @@ async function openRecovery(file: string) {
   } catch (e) {
     error.value = String(e)
   }
+}
+
+function reviewRecovery(file: string) {
+  const id = results.value.get(file)?.recovery?.split(/[\\/]/).pop()
+  if (!id) return
+  emit('close')
+  void router.push({ name: 'recovery', query: { id } })
 }
 
 onMounted(load)

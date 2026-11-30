@@ -16,6 +16,10 @@
     </div>
     <p class="update-elapsed">{{ $t('updateProgress.elapsed', { seconds: elapsed }) }}</p>
     <p class="update-workspace">{{ feedback.workspace }}</p>
+    <p v-if="feedback.revision !== undefined" class="update-workspace">r{{ feedback.revision }}</p>
+    <ul v-if="feedback.targets.length" class="update-conflicts">
+      <li v-for="path in feedback.targets" :key="path">{{ path }}</li>
+    </ul>
     <progress
       v-if="feedback.running"
       class="update-indeterminate"
@@ -35,17 +39,21 @@
       <li v-for="path in feedback.conflicts" :key="path">{{ path }}</li>
     </ul>
     <SvnOutputDetails v-if="feedback.output" :key="feedback.startedAt" :text="feedback.output" :live="feedback.running" />
-    <template #footer
-      ><el-button @click="feedback.visible = false">{{
+    <template #footer>
+      <el-button @click="feedback.visible = false">{{
         $t(feedback.running ? 'updateProgress.background' : 'common.close')
-      }}</el-button></template
-    >
+      }}</el-button>
+      <el-button v-if="canResume && !feedback.running && feedback.state === 'conflicts'" type="primary" @click="emit('review')">{{ $t('appFlow.reviewConflicts') }}</el-button>
+      <el-button v-if="canResume && !feedback.running && feedback.state === 'failed'" type="primary" @click="emit('retry')">{{ $t('appFlow.retryUpdate') }}</el-button>
+    </template>
   </el-dialog>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { svnUpdateFeedback as feedback } from '@/composables/useSvnUpdate'
 import SvnOutputDetails from './SvnOutputDetails.vue'
+defineProps<{ canResume: boolean }>()
+const emit = defineEmits<{ review: []; retry: [] }>()
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
 const elapsed = computed(() =>

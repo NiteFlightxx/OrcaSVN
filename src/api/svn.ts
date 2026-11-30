@@ -33,17 +33,24 @@ export async function configureSvnExecutable(executable?: string): Promise<strin
   })
 }
 
+export type CheckoutDepth = 'empty' | 'files' | 'immediates' | 'infinity'
+
 export async function svnCheckout(
   url: string,
   path: string,
-  revision?: number
+  revision?: number,
+  depth?: CheckoutDepth,
+  ignoreExternals?: boolean
 ): Promise<CommandResult> {
-  return invoke<CommandResult>('svn_checkout', { url, path, revision })
+  return invoke<CommandResult>('svn_checkout', { url, path, revision, depth, ignoreExternals })
 }
 
 export async function svnUpdate(path: string, revision?: number, expectedUrl?: string): Promise<CommandResult> {
   return invoke<CommandResult>('svn_update', { path, revision, expectedUrl })
 }
+
+export const svnUpdateSelection = (path: string, targets: string[], expectedUrl: string) =>
+  invoke<CommandResult>('svn_update_selection', { path, targets, expectedUrl })
 
 export async function svnCommit(
   path: string,
@@ -178,6 +185,9 @@ export async function svnCleanup(path: string): Promise<CommandResult> {
   return invoke<CommandResult>('svn_cleanup', { path })
 }
 
+export const svnCleanupCache = (path: string, expectedUrl: string) =>
+  invoke<CommandResult>('svn_cleanup_cache', { path, expectedUrl })
+
 export async function svnSwitch(path: string, url: string): Promise<CommandResult> {
   return invoke<CommandResult>('svn_switch', { path, url })
 }
@@ -275,6 +285,8 @@ export const previewWorkspaceDiscard = (
   invoke<DiscardPreview>('preview_workspace_discard', { path, files, expectedUrl, protectedFiles })
 export const executeWorkspaceDiscard = (planId: string) =>
   invoke<DiscardOutcome>('execute_workspace_discard', { planId })
+export const previewLocalCleanup = (path: string, expectedUrl: string, files: string[]) =>
+  invoke<DiscardPreview>('preview_local_cleanup', { path, expectedUrl, files })
 export const cancelWorkspaceDiscard = (planId: string) =>
   invoke<void>('cancel_workspace_discard', { planId })
 

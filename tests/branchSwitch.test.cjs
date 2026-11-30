@@ -29,7 +29,7 @@ function harness(options = {}) {
   const source = fs.readFileSync('src/components/OperationDialog.vue', 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
   const cell = { exports: {}, sessionStorage: { setItem() {} }, require: name => { assert.ok(name in mocks, name); return mocks[name] } }
   const scope = vue.effectScope()
-  scope.run(() => vm.runInNewContext(compile(source + '\nexports.actions = { loading, error, failure, canExecute, execute, close, check, showChanges };'), cell))
+  scope.run(() => vm.runInNewContext(compile(source + '\nexports.actions = { backgrounded, loading, error, failure, canExecute, execute, close, check, showChanges };'), cell))
   return { ...cell.exports.actions, flow, workspace, plan, calls, routes, messages, setPreview: fn => { preview = fn }, setExecute: fn => { execute = fn }, stop: () => { unmount(); scope.stop() } }
 }
 
@@ -137,6 +137,22 @@ test('successful cherry-picks still open commit review with tracked changes only
   await h.execute()
   assert.equal(h.routes[0].name, 'commit')
   assert.deepEqual(Array.from(h.routes[0].query.files), ['tracked.txt'])
+  h.stop()
+})
+
+test('a background merge retains its result for activity review without taking over another workspace', async () => {
+  const command = deferred(), h = harness({ kind: 'branch-merge', execute: () => command.promise })
+  const pending = h.execute()
+  h.backgrounded.value = true
+  h.workspace.currentPath = '/fixture/other'
+  command.resolve({ root: '/fixture/wc', identity: h.plan.identity, conflicts: ['tracked.txt'], error: 'Partial merge' })
+  await pending
+  assert.equal(h.routes.length, 0)
+  assert.equal(h.flow.plan, null)
+  assert.equal(h.flow.mergeReview.workspace, '/fixture/wc')
+  assert.equal(h.flow.mergeReview.branch, h.plan.identity.url)
+  assert.deepEqual(Array.from(h.flow.mergeReview.conflicts), ['tracked.txt'])
+  assert.equal(h.backgrounded.value, false)
   h.stop()
 })
 
