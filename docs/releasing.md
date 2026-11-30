@@ -28,12 +28,12 @@ git push origin v0.6.3
 
 1. 校验所有版本文件和发布说明，创建或复用 GitHub Release 草稿；已公开的同名版本拒绝重新发布。
 2. Windows、macOS、Linux 安装 SVN 测试工具，运行 `npm run check`，打包并将安装包上传至同一个草稿。
-3. 所有平台成功后才公开为正式版并标记 Latest。
+3. 核对 Windows EXE、MSI、macOS DMG、Linux AppImage 和 DEB 已上传，随后公开为正式版并标记 Latest。
 本 Fork 只发布到 `NiteFlightxx/OrcaSVN` 的 GitHub Releases，不执行原项目的 WinGet 发布任务，也不需要配置 `WINGET_TOKEN`。
 
 Windows 固定使用 SlikSVN 1.14.5，核验 svn 与 svnadmin 后加入 PATH；正式版本生成 NSIS EXE 和 MSI。macOS 使用 `macos-latest` 的原生架构，当前为 Apple Silicon；Linux 使用 Ubuntu x64。
 
-任一平台失败时，Release 保持草稿，Latest 不变。在 Actions 中重跑失败任务；流程代码修改不会应用到旧标签上的重跑。需要新的源码或流程修复时使用新的版本标签，不强制移动已发布标签。
+任一平台失败时，Release 保持草稿。可在 Actions 中重跑失败任务。已有标签但自动流程尚未触发时，在本仓库的 **Actions → Tauri Build → Run workflow** 选择 `main` 并输入已推送的正式标签。软件更新使用新的版本标签，已公开的版本保留原标签和附件。
 
 ## 发布后验证
 

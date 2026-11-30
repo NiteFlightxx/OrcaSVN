@@ -5,17 +5,25 @@ on:
     tags:
       - "v*"
       - "!v*-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
   NODE_VERSION: "lts/*"
   RUST_BACKTRACE: 1
+  RUST_TEST_THREADS: 4
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   prepare:
@@ -25,14 +33,18 @@ jobs:
       contents: write
     outputs:
       release-id: ${{ steps.release.outputs.id }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+      - name: Pin source commit
+        id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Validate tag and package versions
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           node scripts/validate-release.cjs
           test -f "docs/releases/$RELEASE_TAG.md"
@@ -40,7 +52,6 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" --json id >/dev/null 2>&1; then
@@ -77,6 +88,8 @@ jobs:
         platform: [ubuntu-22.04, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -136,9 +149,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Publish after all platforms succeed
+      - name: Verify installers and publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest=true
+          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
+        run: |
+          set -euo pipefail
+          assets=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --paginate --jq '.[] | select(.state == "uploaded" and .size > 0) | .name')
+          for extension in exe msi dmg AppImage deb; do
+            if ! grep -Ei "\.${extension}$" <<< "$assets" >/dev/null; then
+              echo "::error::Missing .$extension installer for $RELEASE_TAG"
+              exit 1
+            fi
+          done
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest=true

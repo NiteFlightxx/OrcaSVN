@@ -4,6 +4,8 @@
 
 ForkSVN 是一个基于 Tauri、Rust 和 Vue 3 的跨平台 SVN 桌面客户端。它借鉴 Git 客户端清晰的工作区体验，同时保留 SVN 的集中式版本控制语义。
 
+[下载 ForkSVN（正式版与候选版）](https://github.com/NiteFlightxx/OrcaSVN/releases) · [发布流程](docs/releasing.md)
+
 ![ForkSVN 软件界面](docs/images/orcasvn-workspace.png)
 
 ForkSVN 0.6.5-rc.5 工作区，使用临时 SVN 仓库。[深色主题](docs/images/orcasvn-workspace-dark.png)。
@@ -23,7 +25,7 @@ ForkSVN 0.6.5-rc.5 工作区，使用临时 SVN 仓库。[深色主题](docs/ima
 
 ### Windows
 
-也可以从 [GitHub Releases](https://github.com/NiteFlightxx/OrcaSVN/releases) 下载 Windows、macOS 或 Linux 安装包。
+在 GitHub Releases 选择所需版本，展开 Assets 下载对应平台的安装包。Windows 候选版使用 `.exe` 安装包。
 
 安装后请确认 SVN CLI 可用：
 

@@ -25,7 +25,7 @@ Windows 固定安装 SlikSVN 1.14.5 到 `C:\Tools\SlikSvn`，核验 `bin` 下的
 
 Windows 预发布仅生成 NSIS EXE 安装包，因为 MSI 目标不支持 `alpha.N`、`beta.N`、`rc.N` 这样的非数字预发布标识。正式版本仍使用原有的全部打包目标，包括 EXE 和 MSI。
 
-标签必须使用小写 alpha、beta、rc 通道，数字不得包含多余前导零。推送标签前必须同步全部版本文件，不能跳过版本校验。工作流仅在标签被推送后运行，不提供手动选择分支发布入口。
+标签必须使用小写 alpha、beta、rc 通道，数字不得包含多余前导零。推送标签前须同步全部版本文件。新标签会自动触发构建。已有标签遇到草稿或未触发构建时，也可在本仓库的 **Actions → Pre-release → Run workflow** 选择 `main` 并输入已推送的标签。手动运行同样从标签指向的提交构建。
 
 首次使用时确认仓库允许 GitHub Actions 的 `GITHUB_TOKEN` 写入 Releases；流程无需 WinGet PAT。Release ID 必须解析为唯一数值后才进入构建。已公开的同名版本会拒绝重跑整个流程，请为新版本创建新标签；失败的草稿可复用，不要强制移动已有发布标签。
 
@@ -33,20 +33,10 @@ Windows 预发布仅生成 NSIS EXE 安装包，因为 MSI 目标不支持 `alph
 
 正式发布工作流排除包含连字符的预发布标签，由 `vX.Y.Z` 标签触发；同样先校验版本并创建草稿，全部平台检查和打包成功后公开为 Latest，不执行 WinGet 发布。正式版更新说明从 `docs/releases/vX.Y.Z.md` 读取，步骤见[发布流程](releasing.md)。准备版本文件本身不会发布版本，只有推送标签才触发流水线。
 
-## 当前 Fork 的候选版本
+## 从 main 发布
 
-当前已准备 `v0.6.5-rc.5`，发布目标是 `https://github.com/NiteFlightxx/OrcaSVN`。代码位于 `codex/fork-svn-workflows`，在合并到 main 前，应从这个分支创建标签。
+先将版本号和更新说明提交并推送到 `main`。每个要分发的版本使用唯一标签。普通代码推送只运行 CI。
 
-全部版本已同步，说明位于 `docs/releases/v0.6.5-rc.5.md`。提交并推送发布准备代码后，以下命令才会触发公开预发布：
-
-```powershell
-git switch codex/fork-svn-workflows
-$env:RELEASE_TAG = 'v0.6.5-rc.5'
-node scripts/validate-prerelease.cjs
-git tag -a v0.6.5-rc.5 -m "OrcaSVN v0.6.5-rc.5"
-git push origin v0.6.5-rc.5
-```
-
-首次使用先在 Fork 的 Actions 页面启用工作流。发布任务已声明 `contents: write`，需要仓库策略允许该权限。安装包只有在三个平台都通过检查和构建后才公开；Windows 候选版提供 NSIS EXE，不生成 MSI。
+发布前会核对 Windows EXE、macOS DMG、Linux AppImage 和 DEB 都已上传。完成后在 [ForkSVN Releases](https://github.com/NiteFlightxx/OrcaSVN/releases) 选择对应版本并展开 Assets。候选版标记为 Pre-release。
 
 软件检查更新时只查询这个 Fork 的公开正式版本。尚无正式版、只有候选版时视为没有正式版更新；不会提示安装其他候选版本。
