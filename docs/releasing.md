@@ -27,14 +27,14 @@ git push origin v0.6.3
 `.github/workflows/tauri-build.yml` 只处理正式标签：
 
 1. 校验所有版本文件和发布说明，创建或复用 GitHub Release 草稿；已公开的同名版本拒绝重新发布。
-2. Windows、macOS、Linux 安装 SVN 测试工具，运行 `npm run check`，打包并将安装包上传至同一个草稿。
-3. 核对 Windows EXE、MSI、macOS DMG、Linux AppImage 和 DEB 已上传，随后公开为正式版并标记 Latest。
+2. Windows 作业安装 SVN 测试工具，运行 `npm run check`，打包并将安装包上传至草稿。
+3. 核对 Windows EXE 和 MSI 已上传，随后公开为正式版并标记 Latest。
 本 Fork 只发布到 `NiteFlightxx/OrcaSVN` 的 GitHub Releases，不执行原项目的 WinGet 发布任务，也不需要配置 `WINGET_TOKEN`。
 
-Windows 固定使用 SlikSVN 1.14.5，核验 svn 与 svnadmin 后加入 PATH；正式版本生成 NSIS EXE 和 MSI。macOS 使用 `macos-latest` 的原生架构，当前为 Apple Silicon；Linux 使用 Ubuntu x64。
+Windows 固定使用 SlikSVN 1.14.5，核验 svn 与 svnadmin 后加入 PATH。正式版本生成 x64 NSIS EXE 和 MSI。
 
-任一平台失败时，Release 保持草稿。可在 Actions 中重跑失败任务。已有标签但自动流程尚未触发时，在本仓库的 **Actions → Tauri Build → Run workflow** 选择 `main` 并输入已推送的正式标签。软件更新使用新的版本标签，已公开的版本保留原标签和附件。
+Windows 构建失败时，Release 保持草稿。可在 Actions 中重跑失败任务。已有标签但自动流程尚未触发时，在本仓库的 **Actions → Tauri Build → Run workflow** 选择 `main` 并输入已推送的正式标签。软件更新使用新的版本标签，已公开的版本保留原标签和附件。
 
 ## 发布后验证
 
-检查 Actions 三平台检查、打包和公开步骤，以及 Release 的版本、说明、Latest 标记和实际安装包列表。本地检查和 CI 构建不能替代在各操作系统上安装、启动和真实仓库操作的验收。
+检查 Actions 的 Windows 测试、打包和公开步骤，以及 Release 的版本、说明、Latest 标记和安装包列表。下载 Windows 安装包并校验 SHA-256，再验证覆盖安装和启动。

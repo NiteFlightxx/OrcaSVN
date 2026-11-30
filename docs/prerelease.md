@@ -19,7 +19,7 @@ git tag v0.6.5-rc.4
 git push origin v0.6.5-rc.4
 ```
 
-流程先校验版本并创建 GitHub Release 草稿；Windows、macOS、Linux 分别安装 SVN 工具、运行完整检查并打包上传。全部平台成功后公开为 Pre-release，优先使用 `docs/releases/<标签>.md` 中的更新说明，缺少该文件时使用 GitHub 自动生成的更新说明，不标记为 Latest，也不发布到 WinGet。任何平台失败时保留草稿，可在 Actions 中重跑失败任务。
+流程先校验版本并创建 GitHub Release 草稿。Windows 作业安装 SVN 工具、运行完整检查并上传 NSIS 安装程序。核验安装包后公开为 Pre-release，优先使用 `docs/releases/<标签>.md` 中的更新说明，缺少该文件时使用 GitHub 自动生成的更新说明。构建失败时保留草稿，可在 Actions 中重跑失败任务。
 
 Windows 固定安装 SlikSVN 1.14.5 到 `C:\Tools\SlikSvn`，核验 `bin` 下的 `svn.exe` 与 `svnadmin.exe`，再将该目录加入后续任务的 PATH。草稿创建后读取 Release ID 最多重试 5 次，以应对列表短暂未同步。修复流水线后应创建新的候选版本标签；重跑旧任务仍使用旧标签对应的流程。
 
@@ -31,12 +31,12 @@ Windows 预发布仅生成 NSIS EXE 安装包，因为 MSI 目标不支持 `alph
 
 本地可运行 `node --test tests/prerelease.test.cjs` 检查标签规则、版本一致性、Windows 换行及缺失锁文件包记录；使用 actionlint 校验工作流。跨平台安装包和最终发布仍需由 GitHub Actions 实际执行确认。
 
-正式发布工作流排除包含连字符的预发布标签，由 `vX.Y.Z` 标签触发；同样先校验版本并创建草稿，全部平台检查和打包成功后公开为 Latest，不执行 WinGet 发布。正式版更新说明从 `docs/releases/vX.Y.Z.md` 读取，步骤见[发布流程](releasing.md)。准备版本文件本身不会发布版本，只有推送标签才触发流水线。
+正式发布使用 `vX.Y.Z` 标签。Windows 检查和打包成功后公开为 Latest。正式版写入 `docs/releases/vX.Y.Z.md`，步骤见[发布流程](releasing.md)。
 
 ## 从 main 发布
 
 先将版本号和更新说明提交并推送到 `main`。每个要分发的版本使用唯一标签。普通代码推送只运行 CI。
 
-发布前会核对 Windows EXE、macOS DMG、Linux AppImage 和 DEB 都已上传。完成后在 [ForkSVN Releases](https://github.com/NiteFlightxx/OrcaSVN/releases) 选择对应版本并展开 Assets。候选版标记为 Pre-release。
+发布前核对 Windows EXE 已上传。完成后在 [ForkSVN Releases](https://github.com/NiteFlightxx/OrcaSVN/releases) 选择对应版本并展开 Assets。候选版标记为 Pre-release。
 
 软件检查更新时只查询这个 Fork 的公开正式版本。尚无正式版、只有候选版时视为没有正式版更新；不会提示安装其他候选版本。
