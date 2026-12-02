@@ -22,6 +22,7 @@ function shellHarness() {
   } })
   const mocks = {
     '@/utils/repositoryUi': load('src/utils/repositoryUi.ts'),
+    '@/utils/stashSelection': load('src/utils/stashSelection.ts'),
     vue: { ...vue, onMounted() {}, onUnmounted() {} }, 'vue-router': { useRoute: () => route, useRouter: () => ({ push: async value => { calls.push(['route', value]); route.name = value.name } }) }, 'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'element-plus/es/components/message/index': { ElMessage: {} }, '@/api/svn': { svnCleanup: async path => calls.push(['cleanup', path]) }, '@/stores/workspace': { useWorkspaceStore: () => workspace }, '@/stores/stash': { useStashStore: () => ({ currentEntries: () => [] }) }, '@/stores/workflows': { useWorkflowStore: () => workflow },
     '@/composables/useWorkspace': { useWorkspace: () => ({ loadWorkspace: async path => { calls.push(['load', path]); if (fail) return false; workspace.currentPath = path; workspace.svnInfo = { url: 'file:///fixture/dev', revision: 1 }; return true } }) }, '@/composables/useWorkspaceErrorToast': { useWorkspaceErrorToast() {} }, '@/composables/useUpdateCheck': { useUpdateCheck: () => ({}) },

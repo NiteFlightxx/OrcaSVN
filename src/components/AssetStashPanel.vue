@@ -39,38 +39,25 @@
       class="stash-workbench"
       :style="{ gridTemplateColumns: `${stashWidth}px 4px minmax(0,1fr)` }"
     >
-      <aside class="stash-browser">
-        <input v-model="search" type="search" :placeholder="$t('experience.searchStashes')" />
-        <div class="stash-records">
-          <button
-            v-for="entry in records"
-            :key="entry.key"
-            class="stash-choice"
-            :class="{ active: selectedKey === entry.key }"
-            @click="choose(entry.key)"
-            @contextmenu.prevent="openMenu($event, entry.key)"
-          >
-            <strong>{{ entry.name }}</strong
-            ><small
-              >{{ entry.kind === 'legacy' ? $t('experience.legacy') : $t('experience.full') }} ·
-              {{ entry.count }}</small
-            ><small>{{ entry.branch }}</small>
-          </button>
+      <aside class="stash-browser" :aria-label="$t('flow.files')">
+        <div v-if="selectedRecord" class="stash-file-header">
+          <strong :title="selectedRecord.name">{{ selectedRecord.name }}</strong>
+          <small>{{ $t(selectedRecord.kind === 'legacy' ? 'experience.legacy' : 'experience.full') }} · {{ $t('flow.files') }} {{ selectedRecord.count }}</small>
+          <small :title="selectedRecord.branch">{{ selectedRecord.branch }}</small>
         </div>
-        <div v-if="selected" class="stash-files">
+        <div v-if="selectedRecord" class="stash-files">
           <el-tree
+            :key="selectedKey"
             default-expand-all
+            highlight-current
             :data="nodeTree"
             node-key="path"
             :props="{ label: 'label', children: 'children' }"
             :expand-on-click-node="false"
-            @node-click="
-              (node: ChangeNode) => {
-                if (node.entry) previewNode(node.path)
-              }
-            "
+            @node-click="selectTreeNode"
           />
         </div>
+        <p v-else class="stash-empty">{{ $t(records.length ? 'experience.selectStash' : 'stash.empty') }}</p>
       </aside>
       <PanelSplitter
         axis="x"
@@ -117,12 +104,12 @@
       </main>
     </div>
     <FileContextMenu
-      v-if="menu.visible"
+      v-if="menu"
       :x="menu.x"
       :y="menu.y"
       :items="menuItems"
       @action="menuAction"
-      @close="menu.visible = false"
+      @close="flow.stashMenu = null"
     />
     <el-dialog
       v-model="legacyOpen"
@@ -187,13 +174,14 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import LegacyStashTools from './LegacyStashTools.vue'
 import DiffViewer from './DiffViewer.vue'
 import PanelSplitter from './PanelSplitter.vue'
 import FileContextMenu from './FileContextMenu.vue'
 import { buildChangeTree, type ChangeNode } from '@/utils/changeTree'
 import { readPanelSize } from '@/utils/changeSelection'
+import { stashRecords, selectedStashKey } from '@/utils/stashSelection'
 import { snapshotDiff } from '@/utils/diffPairs'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -222,41 +210,23 @@ const flow = useWorkflowStore(),
   { t } = useI18n()
 const legacyStore = useStashStore()
 const legacyOpen = ref(false)
-const search = ref(''),
-  selectedKey = ref(''),
-  stashWidth = ref(readPanelSize('orcasvn-stash-width', 330, 240, 600)),
-  menu = ref({ visible: false, x: 0, y: 0 })
+const stashWidth = ref(readPanelSize('orcasvn-stash-width', 330, 240, 600))
 watch(stashWidth, (value) => {
   try {
     localStorage.setItem('orcasvn-stash-width', String(value))
   } catch {}
 })
-const selectedLegacy = computed(
-  () => legacyStore.entries.find((entry) => 'legacy:' + entry.id === selectedKey.value) || null
-)
-const records = computed(() =>
-  [
-    ...flow.stashes.map((entry) => ({
-      key: 'full:' + entry.id,
-      name: entry.name,
-      kind: 'full',
-      count: entry.nodes.length,
-      branch: entry.identity.url,
-    })),
-    ...legacyStore.currentEntries(workspace.currentPath).map((entry) => ({
-      key: 'legacy:' + entry.id,
-      name: entry.name,
-      kind: 'legacy',
-      count: entry.files.length,
-      branch: entry.workspacePath,
-    })),
-  ].filter((entry) =>
-    `${entry.name} ${entry.branch}`.toLowerCase().includes(search.value.toLowerCase())
-  )
-)
+const legacyEntries = computed(() => legacyStore.currentEntries(workspace.currentPath))
+const records = computed(() => stashRecords(flow.stashes, legacyEntries.value))
+const selectedKey = computed(() => selectedStashKey(records.value, route.query.id, route.query.kind))
+const selectedRecord = computed(() => records.value.find((entry) => entry.key === selectedKey.value))
+const selected = computed(() => flow.stashes.find((entry) => 'full:' + entry.id === selectedKey.value) || null)
+const selectedLegacy = computed(() => legacyEntries.value.find((entry) => 'legacy:' + entry.id === selectedKey.value) || null)
+const menu = computed(() => flow.stashMenu?.key === selectedKey.value &&
+  flow.stashMenu.workspace === workspace.currentPath ? flow.stashMenu : null)
 const nodeTree = computed(() => {
   const nodes = buildChangeTree(
-    (selected.value?.nodes || []).map((node) => ({
+    (selected.value?.nodes || selectedLegacy.value?.files.map((path) => ({ path, status: 'modified' })) || []).map((node) => ({
       path: node.path,
       status: node.status,
       status_code: node.status,
@@ -268,13 +238,16 @@ const nodeTree = computed(() => {
   )
   return nodes.flatMap((node) => (node.path === '.' && !node.entry ? node.children : [node]))
 })
-function choose(key: string) {
-  selectedKey.value = key
-  selected.value = flow.stashes.find((entry) => 'full:' + entry.id === key) || null
+async function selectRecord(id: string) {
+  await router.replace({ query: { id } })
 }
-function openMenu(event: MouseEvent, key: string) {
-  choose(key)
-  menu.value = { visible: true, x: event.clientX, y: event.clientY }
+function selectTreeNode(node: ChangeNode) {
+  const file = selected.value?.nodes.find((entry) => entry.path === node.entry?.path)
+  if (file && !file.directory) void previewNode(file.path)
+  else if (selected.value) {
+    previewGeneration++
+    filePreview.value = null
+  }
 }
 const menuItems = computed(() =>
   selectedLegacy.value
@@ -287,7 +260,8 @@ const menuItems = computed(() =>
       ]
 )
 async function menuAction(action: string) {
-  menu.value.visible = false
+  if (!menu.value) return
+  flow.stashMenu = null
   if (flow.busy) return
   if (action === 'migrate') return migrate()
   const entry = selected.value
@@ -297,8 +271,7 @@ async function menuAction(action: string) {
   if (action === 'remove') await remove(entry)
 }
 
-const selected = ref<AssetStash | null>(null),
-  creatingDialog = ref(false),
+const creatingDialog = ref(false),
   inspecting = ref(false),
   preview = ref<AssetNode[]>([]),
   files = ref<string[]>([]),
@@ -318,20 +291,22 @@ async function previewNode(path: string) {
   const id = selected.value?.id,
     request = ++previewGeneration
   if (!id) return
+  filePreview.value = null
   try {
     const result = await assetStashPreview(id, path)
     if (request === previewGeneration && selected.value?.id === id) filePreview.value = result
   } catch (e) {
-    ElMessage.error(String(e))
+    if (request === previewGeneration && selected.value?.id === id) ElMessage.error(String(e))
   }
 }
 watch(
-  () => selected.value?.id,
+  selectedKey,
   () => {
     previewGeneration++
     filePreview.value = null
-  }
+  }, { flush: 'sync' }
 )
+onBeforeUnmount(() => { previewGeneration++; inspectionGeneration++; flow.stashMenu = null })
 const choices = computed(() =>
   workspace.statusList.filter(
     (s) =>
@@ -398,9 +373,11 @@ async function create() {
     const entry = await flow.perform(t('flow.createStash'), () =>
       assetStashCreate(path, stashName, selection, url)
     )
-    selected.value = entry
-    selectedKey.value = 'full:' + entry.id
     creatingDialog.value = false
+    if (workspace.currentPath === path && flow.identity?.url === url) {
+      await flow.refreshStashes()
+      if (workspace.currentPath === path && flow.identity?.url === url) await selectRecord(entry.id)
+    }
     if (entry.warning) ElMessage.warning(entry.warning)
   } catch (e) {
     error.value = String(e)
@@ -408,6 +385,7 @@ async function create() {
 }
 async function restore(entry: AssetStash, pop: boolean) {
   const path = workspace.currentPath
+  const branch = flow.identity?.url
   if (!path) return
   try {
     await ElMessageBox.confirm(
@@ -415,6 +393,7 @@ async function restore(entry: AssetStash, pop: boolean) {
       pop ? t('flow.pop') : t('flow.applyStash'),
       { type: 'warning' }
     )
+    if (workspace.currentPath !== path || flow.identity?.url !== branch) return
     const collisions = await assetStashCheck(path, entry.id)
     if (collisions.length)
       await ElMessageBox.confirm(
@@ -422,22 +401,28 @@ async function restore(entry: AssetStash, pop: boolean) {
         t('flow.warning'),
         { type: 'warning' }
       )
+    if (workspace.currentPath !== path || flow.identity?.url !== branch) return
     const result = await flow.perform(pop ? t('flow.pop') : t('flow.applyStash'), () =>
       assetStashApply(path, entry.id, pop, collisions)
     )
-    selected.value = pop && result.phase === 'popped' ? null : result
-    if (!selected.value) selectedKey.value = ''
+    if (workspace.currentPath === path && flow.identity?.url === branch && pop && result.phase === 'popped') {
+      await flow.refreshStashes()
+      if (workspace.currentPath === path && route.query.id === entry.id && route.query.kind !== 'legacy')
+        await router.replace({ query: {} })
+    }
     if (result.warning) ElMessage.warning(result.warning)
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(String(e))
   }
 }
 async function remove(entry: AssetStash) {
+  const path = workspace.currentPath
   try {
     await ElMessageBox.confirm(t('flow.deleteConfirm'), entry.name, { type: 'warning' })
     await flow.perform(t('flow.delete'), () => assetStashDelete(entry.id), true, false)
-    void flow.refreshStashes()
-    if (selected.value?.id === entry.id) selected.value = null
+    await flow.refreshStashes()
+    if (workspace.currentPath === path && route.query.id === entry.id && route.query.kind !== 'legacy')
+      await router.replace({ query: {} })
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(String(e))
   }
@@ -452,12 +437,13 @@ async function exportStash(entry: AssetStash) {
   }
 }
 async function importStash() {
+  const path = workspace.currentPath
   try {
     const source = await open({ directory: true, title: t('flow.importHint') })
     if (typeof source === 'string') {
       const entry = await flow.perform(t('flow.import'), () => assetStashImport(source), true, false)
-      void flow.refreshStashes()
-      selected.value = entry
+      await flow.refreshStashes()
+      if (workspace.currentPath === path) await selectRecord(entry.id)
     }
   } catch (e) {
     ElMessage.error(String(e))
@@ -471,28 +457,19 @@ async function migrate() {
     )
     void flow.refreshStashes()
     for (const id of ids) legacyStore.removeEntry(id)
-    selectedKey.value = ''
-    selected.value = null
+    if (route.query.kind === 'legacy') await router.replace({ query: {} })
   } catch (e) {
     ElMessage.error(String(e))
   }
 }
-watch(
-  [() => route.query.id, () => flow.stashes],
-  ([id]) => {
-    if (typeof id === 'string') choose('full:' + id)
-    else if (selectedKey.value.startsWith('full:')) choose(selectedKey.value)
-  },
-  { immediate: true }
-)
 watch([() => workspace.currentPath, () => flow.identity?.url], () => {
   inspectionGeneration++
   inspecting.value = false
   creatingDialog.value = false
   creationContext.value = null
-  selected.value = null
-  selectedKey.value = ''
-  menu.value.visible = false
+  previewGeneration++
+  filePreview.value = null
+  flow.stashMenu = null
   preview.value = []
   files.value = []
 })
@@ -581,45 +558,25 @@ watch(creatingDialog, (open) => {
   overflow: hidden;
   background: var(--md-sys-color-surface-container-lowest);
 }
-.stash-browser > input {
-  margin: 6px;
-  padding: 5px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 12px;
-  background: transparent;
-  font-size: 12px;
-}
-.stash-records {
-  flex: 1;
-  overflow: auto;
-  min-height: 100px;
-}
-.stash-choice {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  border: 0;
+.stash-file-header {
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 9px 10px;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
 }
-.stash-choice.active {
-  background: var(--md-sys-color-primary-container);
-}
-.stash-choice small {
+.stash-file-header strong, .stash-file-header small {
   display: block;
-  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.stash-file-header small { color: var(--md-sys-color-on-surface-variant); font-size: var(--app-font-size-xs); margin-top: 4px; }
 .stash-files {
-  height: 45%;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  border-top: 1px solid var(--md-sys-color-outline-variant);
 }
+.stash-empty { padding: 10px; color: var(--md-sys-color-on-surface-variant); }
 .stash-inspector {
   display: flex;
   flex-direction: column;

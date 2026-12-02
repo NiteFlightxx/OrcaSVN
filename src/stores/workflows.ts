@@ -29,6 +29,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
   const browsingUrl = ref('')
   const branches = ref<RepositoryEntry[]>([])
   const stashes = ref<AssetStash[]>([])
+  const stashMenu = ref<{ key: string; workspace: string; x: number; y: number } | null>(null)
   const browserUrl = ref('')
   const error = ref('')
   const branchError = ref('')
@@ -220,6 +221,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
       branches.value = []
       configuredBranches.value = []
       stashes.value = []
+      stashMenu.value = null
       browsingUrl.value = ''
       branchError.value = ''
       return
@@ -371,6 +373,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
     directoryLoading,
     switchRequest,
     stashes,
+    stashMenu,
     browserUrl,
     branchName,
     error,

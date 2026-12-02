@@ -4,12 +4,18 @@ const fs = require('node:fs')
 const ts = require('typescript')
 const vm = require('node:vm')
 const vue = require('vue')
+const fsModule = file => {
+  const module = { exports: {} }
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, module)
+  return module.exports
+}
+const stash = (id, paths) => ({ id, name: id, identity: { url: 'file:///repo/dev' }, nodes: paths.map(path => ({path, status:'modified', directory:false})) })
 
 function harness(inspect, options = {}) {
   const calls = [], route = vue.reactive({ query: options.query || {} })
   const workspace = vue.reactive({ currentPath: '/wc', statusList: options.statusList || [] })
   const flow = vue.reactive({
-    stashes: [], busy: false, identity: { url: 'file:///repo/dev' },
+    stashes: options.stashes || [], busy: false, identity: { url: 'file:///repo/dev' },
     refreshStashes: () => calls.push(['stash-refresh']),
     perform: async (name, operation, mutation, refreshLocal) => {
       calls.push(['perform', name, mutation, refreshLocal])
@@ -17,10 +23,11 @@ function harness(inspect, options = {}) {
     },
   })
   const mocks = {
-    '@/utils/changeTree': { buildChangeTree: () => [] },
+    '@/utils/changeTree': fsModule('src/utils/changeTree.ts'),
+    '@/utils/stashSelection': fsModule('src/utils/stashSelection.ts'),
     '@/utils/changeSelection': { readPanelSize: (_key,fallback) => fallback },
     '@/utils/diffPairs': {},
-    vue,
+    vue: { ...vue, onBeforeUnmount() {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace: async value => { calls.push(['route', value]); route.query = value.query } }) },
     'vue-i18n': { useI18n: () => ({ t: key => key, te: () => false }) },
     'element-plus': {
@@ -29,10 +36,11 @@ function harness(inspect, options = {}) {
     },
     '@tauri-apps/plugin-dialog': { open: async () => '/stash-bundle' },
     '@/stores/workflows': { useWorkflowStore: () => flow },
-    '@/stores/stash': { useStashStore: () => ({ entries: [] }) },
+    '@/stores/stash': { useStashStore: () => ({ entries: options.legacy || [], currentEntries: path => (options.legacy || []).filter(entry => entry.workspacePath === path) }) },
     '@/stores/workspace': { useWorkspaceStore: () => workspace },
     '@/api/workflows': {
       assetStashCandidates: async (...args) => { calls.push(['inspect', ...args]); return inspect(...args) },
+      assetStashPreview: options.filePreview || (async (_id, path) => ({path, base:'base', working:'edited', size:6})),
       assetStashCreate: async (...args) => { calls.push(['create', ...args]); return { id: 'synthetic-stash', warning: null } },
       assetStashDelete: async id => calls.push(['delete', id]),
       assetStashImport: async path => { calls.push(['import', path]); return { id: 'imported' } },
@@ -41,7 +49,7 @@ function harness(inspect, options = {}) {
   }
   const script = fs.readFileSync('src/components/AssetStashPanel.vue', 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
   const context = { exports: {}, require: name => { assert.ok(name in mocks, name); return mocks[name] } }
-  const code = ts.transpileModule(script + '\nexports.state = { selected, select, inspect, preview, inspecting, files, openCreate, startCreate, creatingDialog, creationContext, canCreate, create, name, error, importStash, remove, migrate };', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+  const code = ts.transpileModule(script + '\nexports.state = { selected, selectedKey, selectedLegacy, nodeTree, filePreview, previewNode, select, inspect, preview, inspecting, files, openCreate, startCreate, creatingDialog, creationContext, canCreate, create, name, error, importStash, remove, migrate };', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
   const scope = vue.effectScope()
   scope.run(() => vm.runInNewContext(code, context))
   if (!context.exports.state.creationContext.value) context.exports.state.creationContext.value = {path:'/wc',url:flow.identity.url}
@@ -63,11 +71,34 @@ test('stash library operations refresh only the library after a successful write
 })
 
 test('stash panel initializes real Vue watchers and clears previews on record change', async () => {
-  const h = harness(async () => [])
+  const h = harness(async () => [], {stashes:[stash('first',['A.txt']),stash('second',['B.txt'])]})
+  assert.equal(h.selected.value.id, 'first')
+  await h.previewNode('A.txt')
+  assert.equal(h.filePreview.value.path, 'A.txt')
+  h.route.query = {id:'second'}
+  assert.equal(h.selected.value.id, 'second')
+  assert.equal(h.filePreview.value, null)
+  assert.equal(h.nodeTree.value[0].path, 'B.txt')
+  h.stop()
+})
+
+test('sidebar record selection keeps legacy IDs distinct and rejects late file previews', async () => {
+  let complete
+  const h = harness(async () => [], {stashes:[stash('same',['Folder/A.txt']),stash('other',['B.txt'])],
+    legacy:[{id:'same', name:'legacy', workspacePath:'/wc', files:['Old.txt'], patch:'old diff'}],
+    query:{id:'same'}, filePreview: () => new Promise(resolve => {complete = resolve})})
+  const pending = h.previewNode('Folder/A.txt')
+  h.route.query = {id:'same',kind:'legacy'}
   assert.equal(h.selected.value, null)
-  h.selected.value = { id: 'first' }
-  await vue.nextTick()
-  assert.equal(h.preview.value.length, 0)
+  assert.equal(h.selectedLegacy.value.id, 'same')
+  assert.equal(h.nodeTree.value[0].path, 'Old.txt')
+  complete({path:'Folder/A.txt',size:10})
+  await pending
+  assert.equal(h.filePreview.value, null)
+  h.route.query = {id:'missing'}
+  assert.equal(h.selected.value,null)
+  assert.equal(h.selectedKey.value,'')
+  assert.equal(h.nodeTree.value.length,0)
   h.stop()
 })
 

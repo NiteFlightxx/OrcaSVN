@@ -261,14 +261,19 @@
                 <el-icon><ArrowRight /></el-icon>
               </button>
             </summary>
+            <input v-if="stashCount" v-model="stashSearch" class="stash-search" type="search"
+              :placeholder="$t('experience.searchStashes')" :aria-label="$t('experience.searchStashes')" />
             <button
-              v-for="entry in workflow.stashes"
-              :key="entry.id"
+              v-for="entry in visibleStashes"
+              :key="entry.key"
               class="sidebar-stash"
-              :title="entry.name"
-              @click="openStash(entry.id)"
+              :class="{ active: routeName === 'stash' && activeStashKey === entry.key }"
+              :aria-current="routeName === 'stash' && activeStashKey === entry.key ? 'true' : undefined"
+              :title="`${entry.name} · ${entry.branch}`"
+              @click="openStash(entry.id, entry.kind)"
+              @contextmenu.prevent="openStash(entry.id, entry.kind, $event)"
             >
-              <el-icon><Archive /></el-icon><span>{{ entry.name }}</span>
+              <el-icon><Archive /></el-icon><span>{{ entry.name }}</span><small>{{ entry.count }}</small>
             </button>
           </details>
         </div>
@@ -427,6 +432,7 @@ import {
 } from '@/api/svn'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useStashStore } from '@/stores/stash'
+import { stashRecords, selectedStashKey } from '@/utils/stashSelection'
 import { useWorkspace } from '@/composables/useWorkspace'
 import { useWorkspaceErrorToast } from '@/composables/useWorkspaceErrorToast'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
@@ -746,9 +752,13 @@ const openTargetIcons = {
   terminal: Terminal,
 } satisfies Record<OpenWorkspaceTarget, typeof FolderOpenedIcon>
 const selectedOpenTargetIcon = computed(() => openTargetIcons[selectedOpenTarget.value])
-const stashCount = computed(
-  () => stashStore.currentEntries(workspaceStore.currentPath).length + workflow.stashes.length
-)
+const stashSearch = ref('')
+const sidebarStashes = computed(() => stashRecords(workflow.stashes, stashStore.currentEntries(workspaceStore.currentPath)))
+const stashCount = computed(() => sidebarStashes.value.length)
+const activeStashKey = computed(() => selectedStashKey(sidebarStashes.value, route.query?.id, route.query?.kind))
+const visibleStashes = computed(() => sidebarStashes.value.filter((entry) =>
+  `${entry.name} ${entry.branch}`.toLowerCase().includes(stashSearch.value.trim().toLowerCase())))
+watch(() => workspaceStore.currentPath, () => { stashSearch.value = ''; workflow.stashMenu = null })
 
 const workspaceNameFromPath = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path
 
@@ -828,6 +838,7 @@ const routeName = computed(() => String(route.name || 'workspace'))
 const showSidebar = computed(() => !sidebarCollapsed.value)
 watch(routeName, () => {
   mobileSidebarOpen.value = false
+  if (routeName.value !== 'stash') workflow.stashMenu = null
 })
 async function focusBranches() {
   sidebarCollapsed.value = false
@@ -843,9 +854,14 @@ function toggleSidebar() {
   }
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
-function openStash(id: string) {
+async function openStash(id: string, kind: 'full' | 'legacy' = 'full', event?: MouseEvent) {
+  const path = workspaceStore.currentPath
+  workflow.stashMenu = null
   saveRepositoryView()
-  void router.push({ name: 'stash', query: { id } })
+  await router.push({ name: 'stash', query: kind === 'legacy' ? { id, kind } : { id } })
+  mobileSidebarOpen.value = false
+  if (event && path && workspaceStore.currentPath === path && route.name === 'stash' && activeStashKey.value === `${kind}:${id}`)
+    workflow.stashMenu = { key: `${kind}:${id}`, workspace: path, x: event.clientX, y: event.clientY }
 }
 const navigateTo = (name: string) => {
   if (name === 'settings') {
@@ -1079,6 +1095,17 @@ onUnmounted(() => {
 .sidebar-stashes .sidebar-stash {
   padding-left: 24px;
 }
+.stash-search {
+  width: calc(100% - 10px);
+  margin: 4px 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.sidebar-stash > small { margin-left: auto; flex-shrink: 0; }
 .source-shell {
   display: grid;
   grid-template-rows: 24px 32px 40px minmax(0, 1fr) auto;
