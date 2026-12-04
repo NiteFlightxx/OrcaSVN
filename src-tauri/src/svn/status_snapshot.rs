@@ -12,8 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(0);
 
-// Older snapshots did not track administration outside the selected directory.
-const VERSION: u32 = 6;
+// Include the nearest working-copy administrative metadata even at its root.
+const VERSION: u32 = 7;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_FILES: usize = 500_000;
 
@@ -211,11 +211,9 @@ fn ancestor_administration(root: &Path) -> io::Result<BTreeMap<PathBuf, Stamp>> 
             match fs::symlink_metadata(&directory) {
                 Ok(metadata) => {
                     directory_stamp(&metadata)?;
-                    // Administration inside the selected directory is already
-                    // part of its filesystem inventory (and optional USN index).
-                    if ancestor == root {
-                        return Ok(files);
-                    }
+                    // Explicitly compare administration even at the selected
+                    // root: metadata-only SVN changes must invalidate cached
+                    // status before delayed directory notifications arrive.
                     let mut pending = vec![directory];
                     while let Some(directory) = pending.pop() {
                         files.insert(directory.clone(), directory_entry());

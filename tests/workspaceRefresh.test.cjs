@@ -68,6 +68,39 @@ test('separate consumers share an in-flight refresh and background polls reuse f
   assert.equal(await manual, true)
 })
 
+test('focus refresh rechecks an external deletion immediately even after a recent successful scan', async () => {
+  const h = harness(), workspace = h.useWorkspace()
+  const initial = workspace.refreshStatusIfStale(0)
+  h.requests[0].resolve([{ path: 'GroupA', status_code: 'missing' }])
+  assert.equal(await initial, true)
+  const returned = workspace.refreshStatusOnFocus()
+  assert.equal(h.requests.length, 2)
+  assert.equal(h.requests[1].force, false)
+  h.requests[1].resolve([{ path: 'GroupA', status_code: 'deleted' }])
+  assert.equal(await returned, true)
+  assert.equal(h.store.rawStatusList[0].status_code, 'deleted')
+})
+
+test('focus during an older scan schedules one trailing verification and never refreshes another workspace', async () => {
+  const h = harness(), workspace = h.useWorkspace()
+  const old = workspace.refreshStatusIfStale(0)
+  const focusA = workspace.refreshStatusOnFocus(), focusB = workspace.refreshStatusOnFocus()
+  h.requests[0].resolve([{path:'GroupA', status_code:'missing'}])
+  await old
+  await new Promise(setImmediate)
+  assert.equal(h.requests.length, 2)
+  h.requests[1].resolve([{path:'GroupA', status_code:'deleted'}])
+  await Promise.all([focusA,focusB])
+  assert.equal(h.store.rawStatusList[0].status_code,'deleted')
+  const pending = workspace.refreshStatusIfStale(0)
+  const focus = workspace.refreshStatusOnFocus()
+  h.store.currentPath = '/other'
+  h.requests[2].resolve([])
+  await pending
+  assert.equal(await focus,false)
+  assert.equal(h.requests.length,3)
+})
+
 test('failed refresh is retried rather than treated as fresh', async () => {
   const h = harness(), workspace = h.useWorkspace()
   const failed = workspace.refreshStatus()

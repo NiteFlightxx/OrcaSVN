@@ -554,7 +554,7 @@ async function submitUpdateRequest() {
     }
   } else await updateWorkspace(revision, paths)
 }
-const { loadWorkspace, openWorkspace, refreshStatus, refreshStatusIfStale, openStartupWorkspace } =
+const { loadWorkspace, openWorkspace, refreshStatus, refreshStatusIfStale, refreshStatusOnFocus, openStartupWorkspace } =
   useWorkspace()
 const preferencesVisible = ref(false)
 const compactNavigation = ref(false)
@@ -902,7 +902,7 @@ const refreshStatusSilently = async () => {
 }
 
 const handleFocus = () => {
-  if (!workflow.busy) void refreshStatusIfStale(3000)
+  if (!workflow.busy) void refreshStatusOnFocus()
 }
 onMounted(async () => {
   updateNavigationSize()

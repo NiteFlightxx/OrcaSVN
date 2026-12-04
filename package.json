@@ -1,6 +1,6 @@
 {
   "name": "forksvn",
-  "version": "0.6.5-rc.9",
+  "version": "0.6.5-rc.10",
   "description": "ForkSVN 客户端 - 基于 Tauri",
   "scripts": {
     "dev": "vite",

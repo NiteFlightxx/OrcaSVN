@@ -837,7 +837,8 @@ mod tests {
             )
             .unwrap();
             fs::write(fixture.wc.join("ignored.tmp"), "ignored").unwrap();
-            let current = status_snapshot::capture(&fixture.wc).unwrap();
+            let current =
+                status_snapshot::capture(&fs::canonicalize(&fixture.wc).unwrap()).unwrap();
             assert_eq!(
                 status_snapshot::differences(&saved.inventory, &current)
                     .unwrap()
@@ -1042,6 +1043,45 @@ mod tests {
             assert!(current.is_empty());
             assert_eq!(statuses(&current), statuses(&status(path).await.unwrap()));
             flush_snapshot(&subdirectory).await;
+        });
+    }
+
+    #[test]
+    fn external_schedule_of_missing_directory_invalidates_cached_status() {
+        let fixture = Fixture::new().expect("svn and svnadmin are required");
+        fixture.init();
+        let root = fs::canonicalize(&fixture.wc).unwrap();
+        let target = fixture.wc.join("src/sub");
+        fs::remove_file(target.join("other.txt")).unwrap();
+        fs::remove_dir(&target).unwrap();
+        let wc = fixture.wc.to_str().unwrap();
+        runtime().block_on(async {
+            let initial = cached_status(wc, false).await.unwrap();
+            assert!(initial
+                .iter()
+                .any(|e| e.path == "src/sub" && e.status_code == "missing"));
+            #[cfg(windows)]
+            let inventory = status_snapshot::capture(&root).unwrap();
+
+            // The target is already absent. Only the external client's SVN
+            // administration changes when it schedules the deletion.
+            fixture.svn(&["delete", "--keep-local", target.to_str().unwrap()]);
+            #[cfg(windows)]
+            assert!(status_snapshot::watch_changes(
+                &root,
+                &inventory,
+                BTreeMap::new(),
+                &HashSet::new()
+            )
+            .is_err());
+            let actual = cached_status(wc, false).await.unwrap();
+            assert!(actual
+                .iter()
+                .any(|e| e.path == "src/sub" && e.status_code == "deleted"));
+            assert!(!actual
+                .iter()
+                .any(|e| e.path.starts_with("src/sub") && e.status_code == "missing"));
+            assert_eq!(statuses(&actual), statuses(&status(wc).await.unwrap()));
         });
     }
 

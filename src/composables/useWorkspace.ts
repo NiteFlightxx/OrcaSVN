@@ -399,6 +399,23 @@ export function useWorkspace() {
     return trackRequest(path, () => performRefreshStatus(false, true), false, true)
   }
 
+  // Returning from an external editor or SVN client is an explicit opportunity
+  // to observe changes. Even a very recent scan may predate those changes.
+  function refreshStatusOnFocus(): Promise<boolean> {
+    const path = workspaceStore.currentPath
+    if (!path) return Promise.resolve(false)
+    const previous = pendingRequest
+    if (!previous || previous.path !== path || previous.generation !== workspaceRequestGeneration)
+      return refreshStatusIfStale(0)
+    // An in-flight scan might have already read the old SVN state. Recheck
+    // once it settles, unless a newer workspace request has superseded it.
+    return previous.promise.then(() => {
+      if (workspaceStore.currentPath !== path || previous.generation !== workspaceRequestGeneration)
+        return false
+      return refreshStatusIfStale(0)
+    })
+  }
+
   // A failed launch path falls back to the last workspace; keep its error visible
   // because that fallback's own load would otherwise clear it.
   async function openStartupWorkspace(launchPath: string | null): Promise<void> {
@@ -408,5 +425,5 @@ export function useWorkspace() {
     if (launchPath && launchError && !workspaceStore.error) reportStatusError(launchPath, launchError)
   }
 
-  return { loadWorkspace, openWorkspace, restoreLastWorkspace, openStartupWorkspace, refreshStatus, refreshStatusAfterMutation, refreshStatusAfterUpdate, refreshStatusAfterDiscard, applyStatusPatch: refreshStatusAfterDiscard, applyCommitResult, refreshStatusIfStale }
+  return { loadWorkspace, openWorkspace, restoreLastWorkspace, openStartupWorkspace, refreshStatus, refreshStatusAfterMutation, refreshStatusAfterUpdate, refreshStatusAfterDiscard, applyStatusPatch: refreshStatusAfterDiscard, applyCommitResult, refreshStatusIfStale, refreshStatusOnFocus }
 }
