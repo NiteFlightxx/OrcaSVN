@@ -69,6 +69,8 @@ export const treeRecoveryList = (workspace: string) =>
   invoke<TreeRecoveryRecord[]>('tree_recovery_list', { workspace })
 export const treeRecoveryFiles = (id: string) => invoke<TreeRecoveryFile[]>('tree_recovery_files', { id })
 export const treeRecoveryFolder = (id: string) => invoke<string>('tree_recovery_folder', { id })
+export const treeRecoveryDelete = (ids: string[], workspace: string) =>
+  invoke<{ deleted: number; failures: { id: string; error: string }[] }>('tree_recovery_delete', { ids, workspace })
 export const treeRecoveryExport = (id: string, paths: string[], destination: string) =>
   invoke<number>('tree_recovery_export', { id, paths, destination })
 export const treeRecoveryRetry = (id: string, workspace: string) =>

@@ -1,22 +1,15 @@
 <template>
   <section class="tool-settings">
     <p>{{ $t('experience.toolHint') }}</p>
-    <template v-for="kind in ['diff', 'merge'] as const" :key="kind"
-      ><strong>{{
-        $t(kind === 'diff' ? 'experience.externalDiff' : 'experience.externalMerge')
-      }}</strong
-      ><label
-        >{{ $t('experience.executable')
-        }}<el-input v-model="settings[kind === 'diff' ? 'diffToolPath' : 'mergeToolPath']" /></label
-      ><label
-        >{{ $t('experience.arguments')
-        }}<el-input v-model="settings[kind === 'diff' ? 'diffToolArgs' : 'mergeToolArgs']" /></label
-      ><small
-        ><code>{{
-          kind === 'diff' ? '{left}, {right}' : '{base}, {mine}, {theirs}, {merged}'
-        }}</code></small
-      ></template
-    >
+    <label>
+      {{ $t('experience.executable') }}
+      <el-input v-model="settings.mergeToolPath" />
+    </label>
+    <label>
+      {{ $t('experience.arguments') }}
+      <el-input v-model="settings.mergeToolArgs" />
+    </label>
+    <small><code>{base}, {mine}, {theirs}, {merged}</code></small>
   </section>
 </template>
 <script setup lang="ts">
@@ -43,10 +36,6 @@ const { settings } = useSettings()
   padding-left: 164px;
   color: var(--md-sys-color-on-surface-variant);
   overflow-wrap: anywhere;
-}
-.tool-settings strong {
-  padding-top: 8px;
-  font-weight: 600;
 }
 @media (max-width: 600px) {
   .tool-settings label {

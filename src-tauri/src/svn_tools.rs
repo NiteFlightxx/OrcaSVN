@@ -446,3 +446,59 @@ pub(crate) async fn svn_workspace_action(
 ) -> w::Result<String> {
     run(&path, &expected_url, action).await
 }
+
+#[tauri::command]
+pub async fn workspace_properties(path: String, file: String) -> w::Result<String> {
+    file_actions::owned(&path, &file).await?;
+    // Local diffs without revisions interpret targets as literal file names.
+    w::run(
+        &path,
+        &["diff", "--properties-only", "--depth", "empty", "--", &file],
+    )
+    .await
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ComparisonTarget {
+    Revision,
+    Base,
+    Working,
+}
+
+#[tauri::command]
+pub async fn workspace_compare(
+    path: String,
+    source: String,
+    old: u64,
+    new: Option<u64>,
+    target: ComparisonTarget,
+) -> w::Result<String> {
+    w::valid_url(&source)?;
+    if !matches!(target, ComparisonTarget::Revision) {
+        let xml = w::run(&path, &["info", "--xml", "--", "."]).await?;
+        let info = svn::parse_info_xml(&xml).map_err(|error| error.to_string())?;
+        if info.url.trim_end_matches('/') != source.trim_end_matches('/') {
+            return Err("The selected history does not match this working copy".into());
+        }
+        let rev = if matches!(target, ComparisonTarget::Base) {
+            // SVN resolves BASE for each path, including mixed-revision working copies.
+            format!("{old}:BASE")
+        } else {
+            old.to_string()
+        };
+        return w::run(&path, &["diff", "-r", &rev, "--", "."]).await;
+    }
+    let revision = new.ok_or("A target revision is required")?;
+    w::run(
+        &path,
+        &[
+            "diff",
+            "-r",
+            &format!("{old}:{revision}"),
+            "--",
+            &format!("{source}@{revision}"),
+        ],
+    )
+    .await
+}

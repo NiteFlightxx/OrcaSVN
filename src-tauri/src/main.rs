@@ -2,6 +2,7 @@
 
 mod asset_stash;
 mod binary_conflicts;
+mod blueprint_compare;
 mod conflict_review;
 mod discard;
 mod external_tools;
@@ -1116,10 +1117,10 @@ fn main() {
             discard::execute_workspace_discard,
             discard::cancel_workspace_discard,
             file_actions::open_workspace_item,
-            external_tools::workspace_external_tool,
-            external_tools::workspace_blueprintreview_report,
-            external_tools::workspace_properties,
-            external_tools::workspace_compare,
+            external_tools::workspace_external_merge,
+            blueprint_compare::workspace_blueprint_compare,
+            svn_tools::workspace_properties,
+            svn_tools::workspace_compare,
             file_actions::ignore_workspace_item,
             file_actions::export_workspace_patch,
             asset_stash::asset_stash_candidates,
@@ -1147,6 +1148,7 @@ fn main() {
             tree_resolution::tree_recovery_list,
             tree_resolution::tree_recovery_files,
             tree_resolution::tree_recovery_folder,
+            tree_resolution::tree_recovery_delete,
             tree_resolution::tree_recovery_export,
             tree_resolution::tree_recovery_retry,
             property_resolution::preview_property_resolution,

@@ -59,6 +59,8 @@ export function useStagedCommit() {
         t('menu.commit'),
         async () => {
           const outcome = await svnCommit(root, message, selected, settings.autoDeleteMissingOnCommit, branch)
+          if (!outcome.success && isCurrent())
+            error.value = outcome.error || outcome.output || t('common.error')
           flow.phase = 'refreshing'
           const refreshed = await applyCommitResult(root, branch, outcome)
           if (isCurrent()) {
@@ -71,10 +73,7 @@ export function useStagedCommit() {
         true,
         false
       )
-      if (!result.success) {
-        if (isCurrent()) error.value = result.error || result.output || t('common.error')
-        return
-      }
+      if (!result.success) return
       if (result.added) {
         if (!isCurrent()) return
         const retained = new Set(selected)
@@ -100,7 +99,7 @@ export function useStagedCommit() {
       }
       if (isCurrent()) ElMessage.success(t('experience.commitSuccess'))
     } catch (failure) {
-      if (isCurrent()) error.value = String(failure)
+      if (isCurrent() && !error.value) error.value = String(failure)
     } finally {
       submitting.value = false
     }

@@ -4,9 +4,7 @@ use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 use thiserror::Error;
 use tokio::process::Command;
-use tokio::time::timeout;
 
-pub const SVN_TIMEOUT: Duration = Duration::from_secs(120);
 static SVN_EXECUTABLE: OnceLock<RwLock<PathBuf>> = OnceLock::new();
 
 #[derive(Error, Debug)]
@@ -19,8 +17,6 @@ pub enum SvnError {
     ParseError(String),
     #[error("无效的 SVN 参数：{0}")]
     InvalidArguments(String),
-    #[error("SVN 操作超时")]
-    Timeout,
 }
 
 pub async fn execute_svn(args: &[&str], path: Option<&str>) -> Result<String, SvnError> {
@@ -119,7 +115,7 @@ pub(super) async fn execute_svnversion(path: &str) -> Result<String, SvnError> {
             "C.UTF-8"
         },
     );
-    collect_command_output(&mut cmd, SVN_TIMEOUT).await
+    collect_command_output(&mut cmd).await
 }
 
 pub async fn configure_svn_executable(executable: Option<&str>) -> Result<String, SvnError> {
@@ -197,6 +193,9 @@ pub(super) fn current_svn_executable() -> Result<PathBuf, SvnError> {
 
 fn build_command_args(args: &[String]) -> Vec<String> {
     let mut command_args = vec!["--non-interactive".to_string()];
+    if args.first().is_some_and(|subcommand| subcommand == "diff") {
+        command_args.push("--internal-diff".into());
+    }
     command_args.extend(args.iter().cloned());
     command_args
 }
@@ -225,8 +224,8 @@ async fn execute_svn_inner(
     }
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
-    // Dropping the output future on timeout kills the child rather than leaving
-    // an SVN process running. Tokio drains stdout and stderr concurrently.
+    // Wait for SVN to exit naturally. Kill the child if the command future
+    // itself is dropped so an abandoned operation does not keep running.
     cmd.kill_on_drop(true);
     if let Some(path) = path {
         cmd.current_dir(path);
@@ -238,14 +237,6 @@ async fn execute_svn_inner(
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let deadline = if args
-        .iter()
-        .any(|arg| matches!(*arg, "switch" | "merge" | "export" | "checkout"))
-    {
-        Duration::from_secs(1800)
-    } else {
-        SVN_TIMEOUT
-    };
     let output = if args.iter().any(|arg| {
         matches!(
             *arg,
@@ -260,9 +251,9 @@ async fn execute_svn_inner(
                 | "cleanup"
         )
     }) {
-        collect_streamed_output(&mut cmd, deadline, path.unwrap_or("")).await?
+        collect_streamed_output(&mut cmd, path.unwrap_or("")).await?
     } else {
-        collect_command_output(&mut cmd, deadline).await?
+        collect_command_output(&mut cmd).await?
     };
     if output.trim().is_empty() && always_prints_output(&args_vec) {
         return Err(SvnError::CommandFailed(format!(
@@ -283,17 +274,14 @@ fn always_prints_output(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--xml" || arg == "--version")
 }
 
-async fn collect_command_output(cmd: &mut Command, deadline: Duration) -> Result<String, SvnError> {
-    let output = timeout(deadline, cmd.output())
-        .await
-        .map_err(|_| SvnError::Timeout)?
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                SvnError::SvnNotFound
-            } else {
-                SvnError::CommandFailed(error.to_string())
-            }
-        })?;
+async fn collect_command_output(cmd: &mut Command) -> Result<String, SvnError> {
+    let output = cmd.output().await.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            SvnError::SvnNotFound
+        } else {
+            SvnError::CommandFailed(error.to_string())
+        }
+    })?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     if output.status.success() {
         Ok(stdout)
@@ -303,11 +291,7 @@ async fn collect_command_output(cmd: &mut Command, deadline: Duration) -> Result
     }
 }
 
-async fn collect_streamed_output(
-    cmd: &mut Command,
-    deadline: Duration,
-    workspace: &str,
-) -> Result<String, SvnError> {
+async fn collect_streamed_output(cmd: &mut Command, workspace: &str) -> Result<String, SvnError> {
     use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
     async fn drain(reader: impl AsyncRead + Unpin, workspace: String) -> std::io::Result<Vec<u8>> {
         let mut reader = BufReader::new(reader);
@@ -350,18 +334,16 @@ async fn collect_streamed_output(
         .ok_or_else(|| SvnError::CommandFailed("Missing stderr pipe".into()))?;
     let mut out_task = tokio::spawn(drain(stdout, workspace.to_owned()));
     let mut err_task = tokio::spawn(drain(stderr, workspace.to_owned()));
-    let result = timeout(deadline, async {
+    let result = async {
         let status = child.wait().await?;
         let out = (&mut out_task).await.map_err(std::io::Error::other)??;
         let err = (&mut err_task).await.map_err(std::io::Error::other)??;
         Ok::<_, std::io::Error>((status, out, err))
-    })
+    }
     .await;
     out_task.abort();
     err_task.abort();
-    let (status, out, err) = result
-        .map_err(|_| SvnError::Timeout)?
-        .map_err(|e| SvnError::CommandFailed(e.to_string()))?;
+    let (status, out, err) = result.map_err(|e| SvnError::CommandFailed(e.to_string()))?;
     let out = String::from_utf8_lossy(&out).into_owned();
     if status.success() {
         Ok(out)
@@ -405,11 +387,7 @@ mod tests {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         let error = runtime
-            .block_on(collect_streamed_output(
-                &mut command,
-                Duration::from_secs(10),
-                "synthetic-test-only",
-            ))
+            .block_on(collect_streamed_output(&mut command, "synthetic-test-only"))
             .unwrap_err()
             .to_string();
         assert!(error.contains("synthetic-stdout"));
@@ -584,46 +562,48 @@ mod tests {
         ]);
         command.kill_on_drop(true);
         let output = runtime
-            .block_on(collect_command_output(
-                &mut command,
-                Duration::from_secs(10),
-            ))
+            .block_on(collect_command_output(&mut command))
             .unwrap();
         assert_eq!(output.lines().count(), 10000);
     }
 
-    #[cfg(unix)]
+    #[cfg(windows)]
     #[test]
-    fn timeout_kills_the_child() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
+    #[ignore = "a real SVN commit waits over two minutes for a temporary repository hook"]
+    fn svn_commit_can_finish_after_two_minutes() {
+        use crate::workflow_tests::{runtime, Fixture};
+
+        let fixture = Fixture::new();
+        let head = || {
+            fixture
+                .svn(None, &["info", "--show-item", "revision", &fixture.url])
+                .trim()
+                .parse::<u64>()
+                .unwrap()
+        };
+        let before = head();
+        std::fs::write(
+            fixture.temp.join("repository/hooks/pre-commit.bat"),
+            "@echo off\r\npowershell.exe -NoProfile -NonInteractive -Command \"Start-Sleep -Seconds 125\"\r\nexit /b %errorlevel%\r\n",
+        )
+        .unwrap();
+        std::fs::write(
+            fixture.root().join("text.txt"),
+            "commit after a slow hook\n",
+        )
+        .unwrap();
+
+        let started = std::time::Instant::now();
+        let output = runtime()
+            .block_on(execute_svn(
+                &["commit", "-m", "verify a slow SVN commit", "text.txt"],
+                Some(&fixture.dev),
+            ))
             .unwrap();
-        let mut command = Command::new("sh");
-        command.args(["-c", "echo $$; exec sleep 10"]);
-        command.kill_on_drop(true);
-        // Spawn explicitly so the test can check that the timed-out PID exits.
-        command.stdout(Stdio::piped());
-        runtime.block_on(async {
-            let child = command.spawn().unwrap();
-            let pid = child.id().unwrap();
-            assert!(timeout(Duration::from_millis(30), child.wait_with_output())
-                .await
-                .is_err());
-            for _ in 0..100 {
-                let alive = std::process::Command::new("kill")
-                    .args(["-0", &pid.to_string()])
-                    .output()
-                    .unwrap()
-                    .status
-                    .success();
-                if !alive {
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            panic!("timed-out child is still alive");
-        });
+        let elapsed = started.elapsed();
+        assert!(elapsed > Duration::from_secs(120), "{elapsed:?}: {output}");
+        assert_eq!(head(), before + 1);
+        println!("SVN commit completed in {:.2}s", elapsed.as_secs_f64());
     }
 
     #[test]
@@ -654,6 +634,7 @@ mod tests {
             build_command_args(&args),
             [
                 "--non-interactive",
+                "--internal-diff",
                 "diff",
                 "-c",
                 "12",

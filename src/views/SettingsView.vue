@@ -214,7 +214,7 @@ const preferenceTabs = [
   { name: 'general', label: 'settings.general' },
   { name: 'appearance', label: 'settings.appearance' },
   { name: 'svn', label: 'settings.svnSettings' },
-  { name: 'tools', label: 'experience.tools' },
+  { name: 'tools', label: 'experience.externalMerge' },
   { name: 'about', label: 'nav.about' },
 ]
 function handleTabKeydown(event: KeyboardEvent, index: number) {

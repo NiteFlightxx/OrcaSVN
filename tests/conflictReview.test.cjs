@@ -86,7 +86,7 @@ function harness(options = {}) {
     visible: true,
   })
   const events = []
-  mocks['@/composables/useExternalTool'] = { useExternalTool: () => ({ open: async () => {} }) }
+  mocks['@/composables/useExternalMerge'] = { useExternalMerge: () => ({ open: async () => {} }) }
   const source = fs
     .readFileSync('src/components/ConflictInspector.vue', 'utf8')
     .match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]

@@ -3,31 +3,31 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorkflowStore } from '@/stores/workflows'
 import { invoke } from '@tauri-apps/api/core'
 import { useI18n } from 'vue-i18n'
-export function useExternalTool() {
+export function useExternalMerge() {
   const { settings } = useSettings(),
     workspace = useWorkspaceStore(),
     flow = useWorkflowStore(),
     { t } = useI18n()
   return {
-    async open(file: string, merge = false, rootRelative = false) {
-      const executable = merge ? settings.mergeToolPath : settings.diffToolPath
+    async open(file: string) {
+      const executable = settings.mergeToolPath
       if (!executable.trim()) throw new Error(t('experience.toolMissing'))
       let args: unknown
       try {
-        args = JSON.parse(merge ? settings.mergeToolArgs : settings.diffToolArgs)
+        args = JSON.parse(settings.mergeToolArgs)
       } catch {
         throw new Error(t('experience.invalidArgs'))
       }
       if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string'))
         throw new Error(t('experience.invalidArgs'))
-      const path = rootRelative ? flow.identity?.root : workspace.currentPath,
+      const path = workspace.currentPath,
         expectedUrl = flow.identity?.url || workspace.svnInfo?.url
       if (!path || !expectedUrl) return
       await flow.perform(
-        t(merge ? 'experience.externalMerge' : 'experience.externalDiff'),
+        t('experience.externalMerge'),
         () =>
-          invoke('workspace_external_tool', { path, file, executable, args, merge, expectedUrl }),
-        merge
+          invoke('workspace_external_merge', { path, file, executable, args, expectedUrl }),
+        true
       )
     },
   }

@@ -237,8 +237,9 @@
           </button>
           <button
             class="history-footer-tool"
-            :title="$t('experience.compare')"
+            :title="$t(selectedRevisions.length > 2 ? 'historyMenu.twoOnly' : 'experience.compare')"
             :aria-label="$t('experience.compare')"
+            :disabled="!canOpenComparison"
             @click="openComparison()"
           >
             <el-icon><Connection /></el-icon
@@ -309,7 +310,7 @@
               <el-icon><MoreFilled /></el-icon></button
             ><template #dropdown
               ><el-dropdown-menu
-                ><el-dropdown-item command="compare">{{
+                ><el-dropdown-item command="compare" :disabled="!canOpenComparison">{{
                   $t('experience.compare')
                 }}</el-dropdown-item
                 ><el-dropdown-item
@@ -452,11 +453,10 @@
     </el-card>
     <RevisionCompareDialog
       v-if="comparison"
-      :source="logSource"
+      :source="comparison.source"
       :revisions="comparison.revisions"
-      :ordered="comparison.ordered"
-      :initial-working="comparison.working"
-      :allow-working="logSource === flow.identity?.url"
+      :initial-target="comparison.target"
+      :allow-local="comparison.allowLocal"
       @close="comparison = null"
     />
     <HistoryActionDialog
@@ -484,7 +484,10 @@ import { useWorkflowStore } from '@/stores/workflows'
 import { historyMergePreview } from '@/api/workflows'
 import FileContextMenu from '@/components/FileContextMenu.vue'
 import HistoryActionDialog from '@/components/HistoryActionDialog.vue'
-import { historyMenu, historyClipboard, type HistoryActionRequest } from '@/utils/historyMenu'
+import {
+  canCompareRevisions, comparisonRevisions, historyMenu, historyClipboard,
+  type HistoryActionRequest, type RevisionComparisonTarget,
+} from '@/utils/historyMenu'
 import { svnDiff } from '@/api/svn'
 import { ElMessage } from 'element-plus'
 import PanelSplitter from '@/components/PanelSplitter.vue'
@@ -676,19 +679,18 @@ watch([historySplit, filesWidth], () => {
     localStorage.setItem('orcasvn-history-file-height', String(filesWidth.value))
   } catch {}
 })
-const comparison = ref<{ revisions: number[]; working: boolean; ordered?: boolean } | null>(null),
+const comparison = ref<{
+  revisions: number[]
+  source: string
+  target: RevisionComparisonTarget
+  allowLocal: boolean
+} | null>(null),
   selectedRevisions = ref<number[]>([])
-function openComparison(working = false) {
-  const revision = selectedLog.value?.revision || logs.value[0]?.revision || 0
-  comparison.value = {
-    revisions: working
-      ? [revision, revision]
-      : selectedRevisions.value.length === 2
-        ? [...selectedRevisions.value]
-        : [Math.max(0, revision - 1), revision],
-    working,
-    ordered: working,
-  }
+function openComparison(target: RevisionComparisonTarget = 'revision') {
+  if (!canOpenComparison.value || (target !== 'revision' && !isCurrentLogSource.value)) return
+  const revisions = comparisonRevisions(contextRows.value.map(row => row.revision), target)
+  if (!revisions) return
+  comparison.value = { revisions, source: logSource.value, target, allowLocal: isCurrentLogSource.value }
   contextVisible.value = false
 }
 let restoringHistory = false
@@ -778,15 +780,17 @@ const contextRows = computed(() => {
       ? [selectedLog.value]
       : []
 })
+const isCurrentLogSource = computed(() => Boolean(workspaceStore.svnInfo?.url) &&
+  logSource.value.replace(/\/+$/, '') === workspaceStore.svnInfo?.url.replace(/\/+$/, ''))
+const canOpenComparison = computed(() => Boolean(workspaceStore.currentPath && workspaceStore.svnInfo?.url) &&
+  !flow.busy && canCompareRevisions(contextRows.value.length))
 const contextItems = computed(() =>
   historyMenu(
     {
       count: contextRows.value.length,
       busy: flow.busy,
       scoped: scopedHistory.value,
-      sameSource:
-        logSource.value.replace(/\/+$/, '') ===
-        (workspaceStore.svnInfo?.url || '').replace(/\/+$/, ''),
+      sameSource: isCurrentLogSource.value,
       canReverse: contextRows.value.every(
         (row) => row.revision <= (workspaceStore.svnInfo?.revision || 0)
       ),
@@ -815,15 +819,11 @@ async function runHistoryAction(action: string) {
       return
     }
     if (action === 'compareWorking') {
-      openComparison(true)
+      openComparison('working')
       return
     }
     if (action === 'compareBase') {
-      comparison.value = {
-        revisions: [entries[0].revision, workspaceStore.svnInfo!.revision],
-        working: false,
-        ordered: true,
-      }
+      openComparison('base')
       return
     }
     if (action === 'cherryPick' || action === 'reverseMerge') {

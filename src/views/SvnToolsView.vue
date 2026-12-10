@@ -23,7 +23,7 @@
           <div v-for="entry in entries" :key="entry.url" class="repo-entry">
             <button v-if="entry.kind === 'dir'" class="directory-link" :disabled="busy" @click="browse(entry.url)">{{ entry.name }}/</button>
             <code v-else>{{ entry.name }}</code>
-            <button class="entry-action" :disabled="busy" @click="exportEntry(entry)">{{ t('svnTools.export') }}</button>
+            <button class="entry-action" :disabled="busy" @click="exportEntry(entry)">{{ t('svnTools.exportRepository') }}</button>
           </div>
         </div>
       </section>
@@ -84,7 +84,7 @@
           <p v-if="kind === 'delete'" class="note">{{ t('svnTools.keepLocal') }}</p>
           <p v-if="kind === 'cleanup'" class="note">{{ t('svnTools.cleanupHint') }}</p>
           <p v-if="remoteWrite" class="note">{{ t('svnTools.immediateRevision') }}</p>
-          <el-button type="primary" native-type="submit" :loading="busy" :disabled="!canRun">{{ t('svnTools.' + kind) }}</el-button>
+          <el-button type="primary" native-type="submit" :loading="busy" :disabled="!canRun">{{ actionLabel }}</el-button>
         </form>
       </section>
 
@@ -146,6 +146,10 @@ const needsSource = computed(() => ['export', 'import', 'patch', 'mergeinfo', 'b
 const needsDestination = computed(() => ['move', 'copy', 'export', 'import', 'remoteMkdir'].includes(kind.value))
 const needsMessage = computed(() => ['lock', 'import', 'remoteMkdir'].includes(kind.value))
 const remoteWrite = computed(() => kind.value === 'import' || kind.value === 'remoteMkdir')
+const actionLabel = computed(() => t(kind.value !== 'export'
+  ? 'svnTools.' + kind.value
+  : source.value.includes('://') || revision.value.trim()
+    ? 'svnTools.exportRepository' : 'svnTools.exportWorking'))
 const destinationLabel = computed(() => remoteWrite.value ? 'svnTools.url' : kind.value === 'export'
   ? 'svnTools.exportPath' : 'svnTools.destination')
 const canRun = computed(() => Boolean(workspace.currentPath && workspace.svnInfo?.url) &&
@@ -232,6 +236,7 @@ async function browse(url: string) {
 function exportEntry(entry: RepositoryEntry) {
   source.value = entry.url
   destination.value = ''
+  revision.value = ''
   section.value = 'transfer'
 }
 
@@ -281,7 +286,7 @@ async function execute() {
   const action = buildAction()
   const readOnly = ['info', 'properties', 'remoteStatus', 'mergeinfo', 'export'].includes(action.kind)
   const remote = action.kind === 'import' || action.kind === 'remoteMkdir'
-  const title = t('svnTools.' + action.kind)
+  const title = actionLabel.value
   busy.value = true
   error.value = ''
   output.value = ''

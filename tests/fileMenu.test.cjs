@@ -22,7 +22,6 @@ function harness(options = {}) {
   const staging = vue.reactive({ key: vue.computed(() => stagingUtils.stagingKey(workspace.currentPath, workspace.svnInfo?.url)), paths: [], eligible: files, ready: vue.computed(() => !workspace.statusIsStale), stage: paths => calls.push(['stage', paths]), unstage: paths => calls.push(['unstage', paths]) })
   const details = { kind: 'file', exists: true, binary: false, historyUrl: 'file:///repo/dev/Content/A.txt' }
   const mocks = {
-    '@/composables/useExternalTool': { useExternalTool: () => ({ open: async () => {} }) },
     '@/composables/useStagedCommit': { useStagedCommit: () => ({}) },
     '@tauri-apps/api/core': { invoke: async () => '' },
     '@/utils/repositoryUi': { repositoryUi: () => ({}) },
@@ -87,6 +86,16 @@ test('Staged menu unstages and file history uses the clicked file URL', async ()
   await h.runContextAction('history')
   assert.equal(h.calls.at(-1)[1].query.target, h.details.historyUrl)
   assert.equal(h.calls.at(-1)[1].query.workspace, '/wc')
+  h.stop()
+})
+
+test('file menu Compare opens the selected file in the working-copy comparison pane', async () => {
+  const h = harness()
+  await h.openFileContextMenu(pointer, h.file, false)
+  await h.runContextAction('diff')
+  assert.equal(h.selectedFile.value, 'Content/A.txt')
+  assert.equal(h.activePanel.value, false)
+  assert.ok(!h.calls.some(([action]) => action === 'route'))
   h.stop()
 })
 

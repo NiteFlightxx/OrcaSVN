@@ -178,7 +178,8 @@
           </el-form-item>
         </el-form>
 
-        <div v-if="output" class="output-area animate-fade-in">
+        <CommitFailure v-if="commitFailure" :details="commitFailure" :workspace="workspaceStore.currentPath" />
+        <div v-else-if="output" class="output-area animate-fade-in">
           <div class="output-header">
             <span class="output-title">
               <el-icon><Document /></el-icon>
@@ -213,6 +214,7 @@ import { buildChangeTree, isWithinDirectory, type ChangeNode } from '@/utils/cha
 import { useStagingStore } from '@/stores/staging'
 import { useCommitDraftStore } from '@/stores/commitDraft'
 import CommitMessageEditor from '@/components/CommitMessageEditor.vue'
+import CommitFailure from '@/components/CommitFailure.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -233,6 +235,7 @@ const commitTree = ref()
 const commitMessage = computed({ get: () => draft.message, set: (value: string) => draft.loadMessage(value) })
 const loading = ref(false)
 const output = ref('')
+const commitFailure = ref('')
 const recentMessages = ref<RecentCommitMessage[]>([])
 
 const committableStatuses = computed(() => {
@@ -322,6 +325,7 @@ const applyRouteSelection = () => {
     .map(file => file.path)
 }
 watch([scope, () => route.query.files, () => staging.ready, () => staging.key], applyRouteSelection, { immediate: true })
+watch(() => staging.key, () => { commitFailure.value = '' }, { flush: 'sync' })
 watch(() => workspaceStore.currentPath, () => {
   recentMessages.value = []
   sessionStorage.removeItem('orca_commit_form')
@@ -370,13 +374,16 @@ const doCommit = async () => {
     return
   }
 
+  const selectionKey = staging.key
+  const workspacePath = workspaceStore.currentPath
+  const workspaceUrl = workspaceStore.svnInfo?.url || ''
+  const isCurrent = () => workspacePath === workspaceStore.currentPath
+    && workspaceUrl === (workspaceStore.svnInfo?.url || '') && selectionKey === staging.key
   loading.value = true
   output.value = ''
+  commitFailure.value = ''
 
   try {
-    const selectionKey = staging.key
-    const workspacePath = workspaceStore.currentPath
-    const workspaceUrl = workspaceStore.svnInfo?.url || ''
     const draftKey = draft.key
     const submittedMessage = commitMessage.value
     const availablePaths = new Set(allChangedFiles.value.map(file => file.path))
@@ -391,11 +398,10 @@ const doCommit = async () => {
       settings.autoDeleteMissingOnCommit,
       workspaceUrl,
     )
+    if (!result.success && isCurrent())
+      commitFailure.value = result.error || result.output || t('common.error')
     await applyCommitResult(workspacePath, workspaceUrl, result)
-    if (!result.success) {
-      output.value = `${t('common.error')}：${result.error || result.output}`
-      return
-    }
+    if (!result.success) return
     if (result.added && result.success) {
       if (workspacePath !== workspaceStore.currentPath || workspaceUrl !== workspaceStore.svnInfo?.url || selectionKey !== staging.key) return
       selectedFiles.value = allChangedFiles.value.filter(file => targetFileSet.has(file.path) || (result.addedPaths || []).some(parent => isWithinDirectory(file.path, parent))).map(file => file.path)
@@ -414,8 +420,10 @@ const doCommit = async () => {
       router.push({ name: 'workspace' })
     }, 1500)
   } catch (err) {
-    output.value = `${t('common.error')}：${err}`
-    void refreshStatusAfterMutation()
+    if (isCurrent()) {
+      if (!commitFailure.value) commitFailure.value = String(err)
+      void refreshStatusAfterMutation()
+    }
   } finally {
     loading.value = false
   }
@@ -446,6 +454,7 @@ const resetForm = () => {
   selectedFiles.value = []
   draft.clear()
   output.value = ''
+  commitFailure.value = ''
 
 }
 

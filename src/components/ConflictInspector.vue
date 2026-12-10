@@ -86,12 +86,13 @@ import ConflictExplanation from '@/components/ConflictExplanation.vue'
 import PropertyResolution from '@/components/PropertyResolution.vue'
 
 import type { ConflictStrategy } from '@/utils/conflictResolution'
-import { useExternalTool } from '@/composables/useExternalTool'
+import { useExternalMerge } from '@/composables/useExternalMerge'
 
 const props = defineProps<{ file: string; visible?: boolean }>()
 const emit = defineEmits<{ resolve: [strategy: ConflictStrategy]; 'review-tree': [] }>()
 const workspace = useWorkspaceStore(),
   flow = useWorkflowStore()
+const externalMerge = useExternalMerge()
 type Snapshot = { detail: ConflictDetail | null; error: string }
 const cache = shallowReactive(new Map<string, Snapshot>())
 const pending = new Map<string, Promise<Snapshot>>()
@@ -190,7 +191,7 @@ function openResolution(strategy: ConflictStrategy = 'working') {
 async function merge() {
   if (!detail.value || detail.value.kind !== 'content' || !canResolve.value) return
   try {
-    await useExternalTool().open(props.file, true)
+    await externalMerge.open(props.file)
     await load(true)
   } catch (e) {
     refreshError.value = String(e)

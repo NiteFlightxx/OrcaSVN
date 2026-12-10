@@ -118,6 +118,7 @@ async function mountCommitView(h, options = {}) {
     'element-plus/es/components/tree/index': {}, 'element-plus/es/components/checkbox/index': {},
     '@/stores/workspace': { useWorkspaceStore: () => h.workspace }, '@/stores/staging': { useStagingStore: () => h.staging },
     '@/stores/commitDraft': { useCommitDraftStore: () => h.draft }, '@/components/CommitMessageEditor.vue': {},
+    '@/components/CommitFailure.vue': {},
     '@/composables/useSettings': { useSettings: () => ({ settings: h.settings }) },
     '@/composables/useSvnStatus': {}, '@/utils/changeTree': treeUtils,
     '@/composables/useWorkspace': { useWorkspace: () => ({ refreshStatusAfterMutation: options.refresh || (async () => true), applyCommitResult: options.refresh || (async () => true) }) },
@@ -128,7 +129,7 @@ async function mountCommitView(h, options = {}) {
   }
   const script = fs.readFileSync('src/views/CommitView.vue', 'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]
   const context = { exports: {}, sessionStorage, localStorage: h.localStorage, setTimeout() {}, require: name => { assert.ok(name in mocks, name); return mocks[name] } }
-  h.scope.run(() => vm.runInNewContext(compile(script + '\nexports.state = { selectedFiles, commitMessage, doCommit };'), context))
+  h.scope.run(() => vm.runInNewContext(compile(script + '\nexports.state = { selectedFiles, commitMessage, commitFailure, doCommit };'), context))
   for (const mount of mounted) await mount()
   const state = context.exports.state
   return { state, calls, addCalls }
@@ -192,6 +193,7 @@ test('a returned command failure preserves the staged selection and full draft',
   h.draft.description = 'Keep details'
   const { state } = await mountCommitView(h, { result: { success: false, error: 'hook rejected', output: '' } })
   await state.doCommit()
+  assert.equal(state.commitFailure.value, 'hook rejected')
   assert.equal(h.draft.message, 'Retry me\n\nKeep details')
   assert.equal(h.staging.paths.length, 1)
   h.stop()

@@ -247,19 +247,12 @@
               ><b>+{{ diffStats.added }}</b
               ><i>−{{ diffStats.removed }}</i></span
             ><button
-              :title="$t('experience.properties')"
-              :aria-label="$t('experience.properties')"
+              :title="$t('experience.propertyDiff')"
+              :aria-label="$t('experience.propertyDiff')"
               :aria-pressed="propertiesOpen"
               @click="propertiesOpen = !propertiesOpen"
             >
-              <el-icon><List /></el-icon></button
-            ><button
-              :title="$t('experience.externalDiff')"
-              :aria-label="$t('experience.externalDiff')"
-              :disabled="flow.busy"
-              @click="openExternal"
-            >
-              <el-icon><Connection /></el-icon>
+              <el-icon><List /></el-icon>
             </button>
           </div>
         </div>
@@ -316,21 +309,20 @@
           <div v-else-if="isLoadingDiff" class="loading-diff">
             <el-skeleton :rows="10" />
           </div>
-          <div v-else-if="selectedDetails?.binary" class="empty-diff" :class="{ 'binary-summary': blueprintReview || blueprintReviewError }">
-            <strong>{{ $t('experience.binary') }}</strong
-            ><code>{{ selectedFile }}</code
-            ><small>{{ selectedDetails.size?.toLocaleString() }} B</small>
-            <el-button
-              v-if="selectedFile && /\.(uasset|umap)$/i.test(selectedFile)"
-              type="primary"
-              :loading="blueprintReviewLoading"
-              :disabled="flow.busy"
-              @click="reviewBlueprintAsset"
-            >{{ $t('experience.blueprintReview') }}</el-button>
+          <BlueprintCompare
+            v-else-if="blueprintComparison && hasBlueprintGraphs"
+            :comparison="blueprintComparison"
+          />
+          <div v-else-if="selectedDetails?.binary || blueprintComparison || blueprintError" class="empty-diff binary-summary">
+            <strong>{{ $t('experience.binary') }}</strong>
+            <code>{{ selectedFile }}</code>
+            <small v-if="selectedDetails?.exists && selectedDetails.size != null">{{ selectedDetails.size.toLocaleString() }} B</small>
             <p>{{ $t('experience.binaryHint') }}</p>
-            <el-button :disabled="flow.busy" @click="openExternal">{{
-              $t('experience.externalDiff')
-            }}</el-button>
+            <details v-if="blueprintFallback" class="blueprint-fallback">
+              <summary>{{ $t('experience.blueprint.unavailable') }}</summary>
+              <pre>{{ blueprintFallback }}</pre>
+            </details>
+            <el-button v-if="blueprintError" size="small" @click="loadDiff(selectedFile!)">{{ $t('experience.retry') }}</el-button>
           </div>
           <div v-else-if="diffError" role="alert" class="empty-diff">
             <p>{{ diffError }}</p>
@@ -346,23 +338,12 @@
             <el-icon><Document /></el-icon>
             <span>{{ $t('diff.noDiff') }}</span>
           </div>
-          <section v-if="!selectedConflict && selectedDetails?.binary && (blueprintReview || blueprintReviewError)" class="blueprint-review-result">
-            <p v-if="blueprintReviewError" role="alert" class="commit-error">{{ blueprintReviewError }}</p>
-            <template v-if="blueprintReview">
-              <strong>{{ $t('experience.blueprintInfo') }}</strong>
-              <pre>{{ blueprintReview.info }}</pre>
-              <strong>{{ $t('experience.blueprintChanges') }}</strong>
-              <pre v-if="blueprintReview.report">{{ blueprintReview.report }}</pre>
-              <p v-else>{{ $t('experience.blueprintUnavailable') }}</p>
-              <pre v-if="blueprintReview.detail">{{ blueprintReview.detail }}</pre>
-            </template>
-          </section>
-          <p
+          <CommitFailure
             v-if="!conflictsMode && commitError"
-            class="commit-feedback commit-error"
-            role="alert"
-            tabindex="0"
-          >{{ commitError }}</p>
+            class="workspace-commit-failure"
+            :details="commitError"
+            :workspace="workspaceStore.currentPath || ''"
+          />
           <p
             v-else-if="!conflictsMode && commitNotice && !submitting"
             class="commit-feedback"
@@ -380,10 +361,12 @@
           :label="$t('sourceUI.resizeCommit')"
         />
         <div v-if="!conflictsMode" class="workspace-commit-composer">
-          <small v-if="flow.branchName || workspaceStore.svnInfo?.url" :title="workspaceStore.svnInfo?.url">
-            {{ $t('appFlow.commitTarget', { branch: flow.branchName || workspaceStore.svnInfo?.url }) }}
-          </small>
-          <CommitMessageEditor compact :disabled="flow.busy" />
+          <div class="commit-form-content">
+            <small v-if="flow.branchName || workspaceStore.svnInfo?.url" :title="workspaceStore.svnInfo?.url">
+              {{ $t('appFlow.commitTarget', { branch: flow.branchName || workspaceStore.svnInfo?.url }) }}
+            </small>
+            <CommitMessageEditor compact :disabled="flow.busy" />
+          </div>
           <div class="commit-action-row">
             <small role="status" :title="$t('experience.latest')">{{
               submitting
@@ -480,6 +463,7 @@ import {
   onActivated,
   h,
   ref,
+  shallowRef,
   computed,
   onBeforeUnmount,
   onDeactivated,
@@ -521,14 +505,16 @@ import { useCommitDraftStore } from '@/stores/commitDraft'
 import { useWorkflowStore } from '@/stores/workflows'
 import ConflictInspector from '@/components/ConflictInspector.vue'
 import TreeResolutionDialog from '@/components/TreeResolutionDialog.vue'
-import { useExternalTool } from '@/composables/useExternalTool'
 import { invoke } from '@tauri-apps/api/core'
 import { repositoryUi } from '@/utils/repositoryUi'
 import CommitMessageEditor from '@/components/CommitMessageEditor.vue'
+import CommitFailure from '@/components/CommitFailure.vue'
 import FileContextMenu from '@/components/FileContextMenu.vue'
 import { normalizePath, type ChangeNode } from '@/utils/changeTree'
 import type { FileMenuItem } from '@/utils/fileMenu'
 import DiffViewer from '@/components/DiffViewer.vue'
+import BlueprintCompare from '@/components/BlueprintCompare.vue'
+import type { BlueprintComparison } from '@/utils/blueprintCompare'
 import GlassLoading from '@/components/GlassLoading.vue'
 import { writeClipboardText } from '@/utils/clipboard'
 import { retainedSelection } from '@/utils/statusSelection'
@@ -544,10 +530,14 @@ const showIgnored = ref(false),
   propertiesOpen = ref(false),
   diffError = ref('')
 const selectedDetails = ref<WorkspaceItemDetails | null>(null)
-type BlueprintReport = { info: string; report: string | null; detail: string | null }
-const blueprintReview = ref<BlueprintReport | null>(null)
-const blueprintReviewError = ref('')
-const blueprintReviewLoading = ref(false)
+const blueprintComparison = shallowRef<BlueprintComparison | null>(null)
+const blueprintError = ref('')
+const hasBlueprintGraphs = computed(() => Boolean(
+  blueprintComparison.value?.base?.graphs.length || blueprintComparison.value?.working?.graphs.length,
+))
+const blueprintFallback = computed(() => [
+  blueprintError.value, blueprintComparison.value?.baseError, blueprintComparison.value?.workingError,
+].filter(Boolean).join('\n'))
 const workspaceElement = ref<HTMLElement | null>(null)
 const workspaceStore = useWorkspaceStore()
 const staging = useStagingStore()
@@ -724,7 +714,7 @@ const contextItems = computed<FileMenuItem[]>(() => {
   const fileItem = localItem && details.kind === 'file'
   const tool = (kind: FileToolKind, enabled: boolean, icon: string): FileMenuItem => ({
     id: 'svn-file-' + kind,
-    label: t('svnTools.' + kind),
+    label: t(kind === 'export' ? 'svnTools.exportWorking' : 'svnTools.' + kind),
     disabled: !enabled,
     icon,
     title: enabled ? undefined : blockedReason,
@@ -1002,10 +992,9 @@ const loadDiff = async (path: string) => {
     workspaceStore.currentPath === workspacePath &&
     selectedFile.value === path
   isLoadingDiff.value = true
-  blueprintReview.value = null
-  blueprintReviewError.value = ''
-  blueprintReviewLoading.value = false
   diffResult.value = null
+  blueprintComparison.value = null
+  blueprintError.value = ''
   selectedDetails.value = null
   properties.value = ''
   diffError.value = ''
@@ -1013,7 +1002,18 @@ const loadDiff = async (path: string) => {
     const details = await workspaceItemDetails(workspacePath, path)
     if (!isCurrent()) return
     selectedDetails.value = details
-    if (details.binary || selectedConflict.value) return
+    if (selectedConflict.value) return
+    const expectedUrl = flow.identity?.url || workspaceStore.svnInfo?.url
+    if (details.kind !== 'dir' && /\.(uasset|umap)$/i.test(path) && expectedUrl) {
+      try {
+        const result = await invoke<BlueprintComparison>('workspace_blueprint_compare', { path: workspacePath, file: path, expectedUrl })
+        if (isCurrent()) blueprintComparison.value = result
+      } catch (error) {
+        if (isCurrent()) blueprintError.value = String(error)
+      }
+      return
+    }
+    if (details.binary) return
     void invoke<string>('workspace_properties', {
       path: workspacePath,
       file: path,
@@ -1036,35 +1036,6 @@ const loadDiff = async (path: string) => {
 
 const openWorkspace = () => openWorkspaceDialog(t('dialog.selectSVNWorkspaceDirectory'))
 
-async function reviewBlueprintAsset() {
-  const path = workspaceStore.currentPath
-  const file = selectedFile.value
-  const expectedUrl = flow.identity?.url || workspaceStore.svnInfo?.url
-  if (!path || !file || !expectedUrl || blueprintReviewLoading.value || flow.busy || !/\.(uasset|umap)$/i.test(file)) return
-  const generation = diffRequestGeneration
-  const isCurrent = () =>
-    generation === diffRequestGeneration && path === workspaceStore.currentPath && file === selectedFile.value
-  blueprintReviewLoading.value = true
-  blueprintReviewError.value = ''
-  blueprintReview.value = null
-  try {
-    const report = await invoke<BlueprintReport>('workspace_blueprintreview_report', { path, file, expectedUrl })
-    if (isCurrent()) blueprintReview.value = report
-  } catch (error) {
-    if (isCurrent()) blueprintReviewError.value = String(error)
-  } finally {
-    if (isCurrent()) blueprintReviewLoading.value = false
-  }
-}
-
-async function openExternal() {
-  if (!selectedFile.value) return
-  try {
-    await useExternalTool().open(selectedFile.value)
-  } catch (e) {
-    ElMessage.error(String(e))
-  }
-}
 async function selectNextConflict() {
   const next = (workspaceStore.rawStatusList || []).find(
     (entry) => statusFilters.conflicted(entry) && !isHiddenUnstagedBinary(entry.path)
@@ -1155,11 +1126,6 @@ const doCheckout = () => router.push({ name: 'checkout' })
 
 const doCommit = () => {
   if (!conflictsMode.value && pendingFileAction.value === null) void submit()
-}
-
-const viewDiff = (path: string) => {
-  hideFileContextMenu()
-  router.push({ name: 'diff', query: { path } })
 }
 
 const hideFileContextMenu = () => {
@@ -1265,7 +1231,7 @@ async function executeFileTool(request: FileToolRequest) {
   }
 
   const action = fileToolAction(request)
-  const title = t('svnTools.' + action.kind)
+  const title = t(action.kind === 'export' ? 'svnTools.exportWorking' : 'svnTools.' + action.kind)
   const run = () => svnWorkspaceAction(request.workspace, request.branch, action)
   request.busy = true
   request.error = ''
@@ -1317,7 +1283,7 @@ async function startFileTool(kind: FileToolKind, context: typeof fileContextMenu
 
   if (kind === 'export') {
     const destination = await save({
-      title: t('svnTools.exportPath'),
+      title: t('svnTools.exportWorking'),
       defaultPath: target.split('/').pop(),
     })
     if (!destination || !isCurrentFileTool(request)) return
@@ -1350,7 +1316,13 @@ const runContextAction = async (action: string) => {
   try {
     if (action === 'open') await openWorkspaceItem(context.workspace, context.path)
     else if (action === 'reveal') await revealWorkspaceFile(context.workspace, context.path)
-    else if (action === 'diff') viewDiff(context.path)
+    else if (action === 'diff' && context.file) {
+      activePanel.value = context.staged
+      selectedChangePaths.value = [context.file.path]
+      if (selectedFile.value !== context.file.path || diffError.value || blueprintError.value) {
+        await selectFile(context.file)
+      }
+    }
     else if (action === 'copy-relative' || action === 'copy-absolute') {
       const paths = context.multiple ? context.targets : [context.path]
       const target = paths
@@ -2027,57 +1999,48 @@ const discardTargets = async (targets: string[]) => {
   color: var(--md-sys-color-on-surface-variant);
   font-size: 14px;
 }
-.blueprint-review-result {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px;
-  background: var(--md-sys-color-surface-container-lowest);
-  font-size: var(--app-font-size-sm);
-}
 .binary-summary {
-  flex: 0 0 auto;
-  gap: 6px;
   padding: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  text-align: center;
 }
-.binary-summary p {
-  display: none;
-}
-.blueprint-review-result pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 8px 0 14px;
-  padding: 10px;
-  background: var(--md-sys-color-surface-container-low);
-  border-radius: var(--app-radius);
-}
+.blueprint-fallback { width: min(100%, 520px); font-size: var(--app-font-size-sm); }
+.blueprint-fallback summary { cursor: pointer; }
+.blueprint-fallback pre { max-height: 16vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .empty-diff > .el-icon {
   font-size: 42px;
   opacity: 0.35;
 }
 .workspace-commit-composer {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: 8px;
   gap: 6px;
 }
-.workspace-commit-composer :deep(.commit-message-editor) {
-  flex: 1;
+.commit-form-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  overflow: auto;
+  gap: 6px;
 }
-.workspace-commit-composer :deep(.compact label:last-of-type) {
+.commit-form-content :deep(.commit-message-editor) {
+  flex: 1 0 auto;
+}
+.commit-form-content :deep(.compact label:last-of-type) {
   flex: 1;
-  min-height: 0;
 }
-.workspace-commit-composer :deep(.el-textarea),
-.workspace-commit-composer :deep(.el-textarea__inner) {
-  height: 100%;
-  min-height: 52px !important;
+.commit-form-content :deep(.el-textarea) {
+  display: flex;
+  flex: 1;
+}
+.commit-form-content :deep(.el-textarea__inner) {
+  min-height: 52px;
   max-height: none;
 }
 .commit-action-row {
@@ -2085,11 +2048,17 @@ const discardTargets = async (targets: string[]) => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-shrink: 0;
 }
 .commit-action-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--app-font-size-xs);
   color: var(--md-sys-color-on-surface-variant);
+}
+.commit-action-row .el-button {
+  flex-shrink: 0;
 }
 .commit-feedback {
   margin: auto 0 0;
@@ -2106,6 +2075,12 @@ const discardTargets = async (targets: string[]) => {
 }
 .commit-error {
   color: var(--md-sys-color-error);
+}
+.workspace-commit-failure {
+  flex-shrink: 0;
+  margin: auto 6px 6px;
+  max-height: min(32vh, 220px);
+  overflow: auto;
 }
 .loading-diff {
   padding: 16px;

@@ -279,6 +279,9 @@ watch(
   },
   { immediate: true }
 )
+watch(() => flow.browsingUrl, url => {
+  selectedUrl.value = url || flow.identity?.url || ''
+})
 onMounted(() => {
   document.addEventListener('click', closeBranchMenu)
   document.addEventListener('scroll', closeBranchMenu, true)

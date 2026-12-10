@@ -2,7 +2,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'), vm=require('node:vm'), ts=require('typescript')
 function load(path){const context={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);return context.exports}
-const {historyMenu,historyClipboard}=load('src/utils/historyMenu.ts')
+const {historyMenu,historyClipboard,comparisonRevisions}=load('src/utils/historyMenu.ts')
 const base={count:1,busy:false,scoped:false,sameSource:true,canReverse:true,hasWorkspace:true}
 const menu=overrides=>historyMenu({...base,...overrides},key=>key)
 const item=(items,id)=>items.flatMap(i=>i.children||[i]).find(i=>i.id===id)
@@ -17,9 +17,13 @@ test('SVN history menu groups branch/tag, working-copy operations, comparisons a
 })
 test('multi-selection keeps exact revision operations and copying, while disabling single-revision forms',()=>{
  const items=menu({count:3,sameSource:false})
- for(const id of ['createBranch','createTag','updateRevision','checkoutRevision','editMessage','compare'])assert.equal(item(items,id),undefined,id)
+ for(const id of ['createBranch','createTag','updateRevision','checkoutRevision','editMessage'])assert.equal(item(items,id),undefined,id)
+ assert.equal(item(items,'compare').disabled,true)
  for(const id of ['cherryPick','exportPatch','copyInfo','copyMessage'])assert.equal(item(items,id).disabled,false,id)
  assert.equal(item(menu({count:2}),'compare').disabled,false)
+ assert.equal(comparisonRevisions([9,8,7],'revision'),null)
+ assert.deepEqual(Array.from(comparisonRevisions([9,7],'revision')),[9,7])
+ assert.deepEqual(Array.from(comparisonRevisions([9],'base')),[9])
 })
 test('busy, scoped and unknown-source contexts cannot initiate incompatible writes',()=>{
  for(const id of ['createBranch','updateRevision','cherryPick','reverseMerge','editMessage','exportPatch'])assert.equal(item(menu({busy:true}),id).disabled,true,id)

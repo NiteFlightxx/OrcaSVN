@@ -225,6 +225,10 @@ pub struct RecoveryRecord {
 }
 
 impl RecoveryRecord {
+    fn belongs_to(&self, id: &str, info: &w::Identity) -> bool {
+        self.id == id && self.root == info.root && (self.uuid == info.uuid || self.phase == "saved")
+    }
+
     fn phase(&mut self, directory: &Path, phase: &str) -> w::Result<()> {
         self.phase = phase.into();
         self.store(directory)
@@ -321,10 +325,7 @@ pub async fn tree_recovery_list(
                 continue;
             };
             if let Ok(record) = recovery_details(&path, &name) {
-                if record.id == name
-                    && record.root == info.root
-                    && (record.uuid == info.uuid || record.phase == "saved")
-                {
+                if record.belongs_to(&name, &info) {
                     records.push(record);
                 }
             }
@@ -369,6 +370,80 @@ pub fn tree_recovery_folder(app: tauri::AppHandle, id: String) -> w::Result<Stri
     Ok(directory.to_string_lossy().into_owned())
 }
 
+#[derive(Debug, Default, Serialize)]
+pub struct RecoveryDeletion {
+    deleted: usize,
+    failures: Vec<RecoveryDeletionFailure>,
+}
+
+#[derive(Debug, Serialize)]
+struct RecoveryDeletionFailure {
+    id: String,
+    error: String,
+}
+
+#[tauri::command]
+pub async fn tree_recovery_delete(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+    workspace: String,
+) -> w::Result<RecoveryDeletion> {
+    delete_recovery(&w::data_dir(&app)?, ids, &workspace).await
+}
+
+async fn delete_recovery(
+    data: &Path,
+    ids: Vec<String>,
+    workspace: &str,
+) -> w::Result<RecoveryDeletion> {
+    if ids.is_empty() {
+        return Err("Select recovery records to delete".into());
+    }
+    let info = w::identity(workspace).await?;
+    let workspace_guard = w::acquire_identity(&info)?;
+    let data = data.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let _workspace_guard = workspace_guard;
+        let root = fs::canonicalize(&info.root).map_err(|error| error.to_string())?;
+        let mut targets = Vec::new();
+        for id in ids.into_iter().collect::<std::collections::BTreeSet<_>>() {
+            let directory = recovery_directory(&data, &id)?;
+            let record_guard = w::acquire_key(format!("tree-recovery:{id}"))?;
+            let record = recovery_details(&directory, &id)?;
+            if !record.belongs_to(&id, &info) {
+                return Err("This recovery record belongs to another working copy".into());
+            }
+            let directory = fs::canonicalize(directory).map_err(|error| error.to_string())?;
+            if directory.starts_with(&root) || root.starts_with(&directory) {
+                return Err("Recovery data must be separate from the working copy".into());
+            }
+            let files = w::safe_child(&directory, "files")?;
+            targets.push((id, directory, files, record_guard));
+        }
+        let mut result = RecoveryDeletion::default();
+        for (id, directory, files, _record_guard) in targets {
+            match remove_recovery_files(&directory, &files) {
+                Ok(()) => result.deleted += 1,
+                Err(error) => result.failures.push(RecoveryDeletionFailure {
+                    id,
+                    error: error.to_string(),
+                }),
+            }
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn remove_recovery_files(directory: &Path, files: &Path) -> std::io::Result<()> {
+    // Keep the record readable if a locked backup file prevents complete deletion.
+    if files.try_exists()? {
+        fs::remove_dir_all(files)?;
+    }
+    fs::remove_dir_all(directory)
+}
+
 #[tauri::command]
 pub async fn tree_recovery_export(
     app: tauri::AppHandle,
@@ -378,6 +453,7 @@ pub async fn tree_recovery_export(
 ) -> w::Result<usize> {
     let directory = recovery_directory(&w::data_dir(&app)?, &id)?;
     tokio::task::spawn_blocking(move || {
+        let _record_guard = w::acquire_key(format!("tree-recovery:{id}"))?;
         let record = recovery_details(&directory, &id)?;
         let folder = fs::canonicalize(destination).map_err(|e| e.to_string())?;
         let source_root = w::safe_child(&directory, "files")?;
@@ -945,16 +1021,68 @@ mod tests {
                 fs::read(target.join("local.dll")).unwrap(),
                 b"edited after preview"
             );
+            let recovery = Path::new(result[0].recovery.as_ref().unwrap());
             assert_eq!(
-                fs::read(
-                    Path::new(result[0].recovery.as_ref().unwrap())
-                        .join("files")
-                        .join(dir)
-                        .join("local.dll")
-                )
-                .unwrap(),
+                fs::read(recovery.join("files").join(dir).join("local.dll")).unwrap(),
                 b"edited after preview"
             );
+            let record = read_recovery(recovery).unwrap();
+            assert_eq!(record.phase, "finished");
+            let legacy_id = w::id();
+            let legacy_record = recovery_directory(&data, &legacy_id).unwrap();
+            let legacy_files = legacy_record.join("files").join(dir);
+            fs::create_dir_all(&legacy_files).unwrap();
+            fs::copy(
+                recovery.join("manifest.json"),
+                legacy_record.join("manifest.json"),
+            )
+            .unwrap();
+            fs::copy(
+                recovery.join("files").join(dir).join("local.dll"),
+                legacy_files.join("local.dll"),
+            )
+            .unwrap();
+            let other_record = recovery_directory(&data, &w::id()).unwrap();
+            fs::create_dir(&other_record).unwrap();
+            fs::copy(
+                recovery.join("manifest.json"),
+                other_record.join("manifest.json"),
+            )
+            .unwrap();
+            let before =
+                w::canonical_xml_fingerprint(&f.svn(Some(&observer), &["status", "--xml"]))
+                    .unwrap();
+            let selected = vec![record.id.clone(), legacy_id.clone(), legacy_id];
+            assert!(delete_recovery(&data, selected.clone(), &f.dev)
+                .await
+                .is_err());
+            let mut invalid = selected.clone();
+            invalid.push("invalid".into());
+            assert!(delete_recovery(&data, invalid, &observer).await.is_err());
+            {
+                let _guard = w::acquire(&observer).await.unwrap();
+                assert!(delete_recovery(&data, selected.clone(), &observer)
+                    .await
+                    .is_err());
+            }
+            assert!(recovery.is_dir());
+            assert!(legacy_record.is_dir());
+            let deletion = delete_recovery(&data, selected, &observer).await.unwrap();
+            assert_eq!(deletion.deleted, 2);
+            assert!(deletion.failures.is_empty());
+            assert!(!recovery.exists());
+            assert!(!legacy_record.exists());
+            assert!(other_record.join("manifest.json").is_file());
+            assert_eq!(
+                w::canonical_xml_fingerprint(&f.svn(Some(&observer), &["status", "--xml"]))
+                    .unwrap(),
+                before
+            );
+            assert_eq!(
+                fs::read(target.join("local.dll")).unwrap(),
+                b"edited after preview"
+            );
+            assert_eq!(fs::read(target.join("remote.dll")).unwrap(), b"remote");
         });
     }
 
@@ -1157,6 +1285,16 @@ mod tests {
             let legacy = recovery_details(recovery, &persisted.id).unwrap();
             assert_eq!(legacy.phase, "saved");
             assert!(!legacy.retryable);
+            let deletion = delete_recovery(&data, vec![legacy.id], &observer)
+                .await
+                .unwrap();
+            assert_eq!(deletion.deleted, 1);
+            assert!(deletion.failures.is_empty());
+            assert!(!recovery.exists());
+            assert_eq!(
+                fs::read_to_string(target.join("new.txt")).unwrap(),
+                "latest repository content"
+            );
             assert_eq!(
                 fs::read_to_string(Path::new(&observer).join("text.txt")).unwrap(),
                 "unrelated edit"

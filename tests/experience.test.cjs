@@ -11,6 +11,44 @@ function load(path, mocks = {}, extra = {}) {
 }
 const document = load('src/utils/diffDocument.ts')
 const pairs = load('src/utils/diffPairs.ts',{'./diffDocument':document})
+const { compareScenes, graphChange, makeScene, pairGraphs, pinKey } = load('src/utils/blueprintCompare.ts')
+
+test('Blueprint graphs pair by object path or a unique saved GUID', () => {
+  const graph = (key, name, guid = null) => ({ key, name, guid, class: 'EdGraph', nodes: [] })
+  const old = graph('BP:OldName', 'OldName', 'saved-guid')
+  const renamed = graph('BP:NewName', 'NewName', 'saved-guid')
+  const a = graph('BP:A.EventGraph', 'EventGraph')
+  const b = graph('BP:B.EventGraph', 'EventGraph')
+  const result = pairGraphs({ base: { graphs: [old, a] }, working: { graphs: [renamed, b] } })
+  assert.deepEqual(Array.from(result, pair => [pair.base?.key, pair.working?.key, graphChange(pair)]), [
+    ['BP:OldName', 'BP:NewName', 'modified'],
+    [undefined, 'BP:B.EventGraph', 'added'],
+    ['BP:A.EventGraph', undefined, 'removed'],
+  ])
+})
+
+test('Blueprint differences preserve wire endpoints and distinguish pin edits from layout changes', () => {
+  const pin = (id, output, links, defaultValue = null) => ({
+    id, name: id, label: id, output, links, typeLabel: 'int', defaultValue, category: 'int',
+  })
+  const node = (id, x, pins) => ({ id, title: id, class: 'K2Node', x, y: 0, pins, properties: {} })
+  const a = node('A', 0, [pin('Out', true, [{ node: 'B', pin: 'In' }, { node: 'missing', pin: 'In' }])])
+  const b = node('B', 140, [pin('In', false, [{ node: 'A', pin: 'Out' }], '1')])
+  const base = { nodes: [a, b] }
+  const working = { nodes: [{ ...a, x: 10, pins: [pin('Out', true, [])] }, {
+    ...b, pins: [pin('In', false, [], '2')],
+  }] }
+  const left = makeScene(base)
+  const right = makeScene(working)
+  const result = compareScenes(left, right, true)
+  assert.equal(left.wires.length, 1)
+  assert.equal(right.wires.length, 0)
+  assert.equal(result.marks.working.nodes.get('A'), 'moved')
+  assert.equal(result.marks.working.pins.get(pinKey('B', 'In')), 'modified')
+  assert.equal(result.changes.find(change => change.kind === 'removed').selection.to, pinKey('B', 'In'))
+  assert.equal(compareScenes(left, right, false).changes.length, 0)
+})
+
 test('side-by-side pairs retain every deletion and insertion, including unequal blocks and properties',()=>{
   const text='--- old\n+++ new\n@@ -1,3 +1,2 @@\n-a\n-b\n-c\n+x\n+y\nProperty changes on: folder\nModified: svn:ignore\n## -0,0 +1 ##\n+*.tmp'
   const rows=pairs.pairDiffRows(text)
@@ -138,6 +176,30 @@ test('all five locales provide the same commit phases and refresh result message
   for(const messages of Object.values(commitFlowLocales))assert.deepEqual(Object.keys(messages).sort(),keys)
 })
 
+test('commit rejection extracts the stale path once and ignores files listed only in progress', () => {
+  const workspacePath = load('src/utils/workspacePath.ts')
+  const { describeCommitFailure } = load('src/utils/commitFailure.ts', { './workspacePath': workspacePath })
+  const workspace = 'D:\\Temp\\Synthetic SVN'
+  const path = 'Content/Animation/NAT_O\'Brien.uasset'
+  const absolute = workspace + '\\' + path.replaceAll('/', '\\')
+  const output = [
+    'Sending Content\\Other.uasset',
+    'Transmitting file data ..',
+    'svn: E155011: Commit failed (details follow):',
+    `svn: E155011: File '${absolute}' is out of date`,
+    `svn: E170004: While preparing '${absolute}' for commit`,
+    `svn: E170004: File '/dev/${path}' is out of date`,
+  ].join('\r\n')
+  const result = describeCommitFailure(output, workspace)
+  assert.equal(result.outOfDate, true)
+  assert.deepEqual(Array.from(result.paths), [path])
+  const translated = describeCommitFailure(`svn: E160028: „${absolute}”`, workspace)
+  assert.equal(translated.outOfDate, true)
+  assert.deepEqual(Array.from(translated.paths), [path])
+  const other = describeCommitFailure('svn: E165001: Hook rejected a value called E155011', workspace)
+  assert.equal(other.outOfDate, false)
+  assert.equal(other.paths.length, 0)
+})
 
 test('commit progress distinguishes checking, submission, and the final local merge', () => {
   const h = commitHarness()

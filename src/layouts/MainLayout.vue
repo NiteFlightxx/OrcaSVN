@@ -571,7 +571,7 @@ const navigationPages = computed(() => [
     shortcut: 'Ctrl+2',
     count: workspaceStore.statusList.length,
   },
-  { name: 'log', label: 'forkUI.allCommits', icon: 'History', shortcut: 'Ctrl+1', count: 0 },
+  { name: 'log', label: 'experience.currentCommits', icon: 'History', shortcut: 'Ctrl+1', count: 0 },
   { name: 'recovery', label: 'appFlow.recovery', icon: 'RefreshLeft', shortcut: '', count: 0 },
 ])
 const branchSidebar = ref<InstanceType<typeof BranchSidebar> | null>(null)
@@ -779,7 +779,7 @@ const shellMenus = [
     label: 'forkUI.view',
     items: [
       { command: 'workspace', label: 'forkUI.localChanges' },
-      { command: 'log', label: 'forkUI.allCommits' },
+      { command: 'log', label: 'experience.currentCommits' },
       { command: 'sidebar', label: 'sourceUI.toggleSidebar' },
     ],
   },
@@ -869,6 +869,7 @@ const navigateTo = (name: string) => {
     return
   }
   saveRepositoryView()
+  if (name === 'log') workflow.browsingUrl = workspaceStore.svnInfo?.url || ''
   return router.push(name === 'commit' ? { name: 'workspace', query: { commit: '1' } } : { name })
 }
 

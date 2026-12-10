@@ -17,7 +17,6 @@ function harness(status = 'modified', path = 'file.ts') {
   let refreshes = 0, operation = async () => {}, unmount
   const staging = vue.reactive({ paths: [], eligible: [], key: 'scope', ready: true })
   const mocks = {
-    '@/composables/useExternalTool': { useExternalTool: () => ({ open: async () => {} }) },
     '@/composables/useStagedCommit': { useStagedCommit: () => ({}) },
     '@tauri-apps/api/core': { invoke: async () => '' },
     '@/utils/repositoryUi': { repositoryUi: () => ({}) },

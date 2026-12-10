@@ -10,6 +10,7 @@ dependencies = [
  "chrono",
  "percent-encoding",
  "quick-xml 0.37.5",
+ "rust-uasset",
  "serde",
  "serde_json",
  "sha2",
@@ -2809,6 +2810,15 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows-sys 0.60.2",
+]
+
+[[package]]
+name = "rust-uasset"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d113f91bb1b65633ea83bbc7f6d85cf05cdc934117ebd5a8abbfd74a99400f27"
+dependencies = [
+ "thiserror 2.0.18",
 ]
 
 [[package]]

@@ -16,6 +16,20 @@ export interface HistoryMenuContext {
   canReverse: boolean
   hasWorkspace: boolean
 }
+export type RevisionComparisonTarget = 'revision' | 'base' | 'working'
+
+export const canCompareRevisions = (count: number) => count === 1 || count === 2
+
+export function comparisonRevisions(
+  selected: number[],
+  target: RevisionComparisonTarget
+): number[] | null {
+  if (!canCompareRevisions(selected.length)) return null
+  const revision = selected[0]
+  if (target !== 'revision') return selected.length === 1 ? [revision] : null
+  return selected.length === 2 ? [...selected] : [Math.max(0, revision - 1), revision]
+}
+
 export function historyMenu(
   context: HistoryMenuContext,
   t: (key: string) => string
@@ -50,7 +64,7 @@ export function historyMenu(
     ),
     item('editMessage', 'Edit', single),
     item('exportPatch', 'Download', reason, true),
-    item('compare', 'Connection', count === 1 || count === 2 ? '' : 'twoOnly', true),
+    item('compare', 'Connection', reason || (!canCompareRevisions(count) ? 'twoOnly' : ''), true),
     item('compareBase', 'Connection', single || (!sameSource ? 'currentOnly' : '')),
     item('compareWorking', 'Connection', single || (!sameSource ? 'currentOnly' : '')),
     {
@@ -76,7 +90,7 @@ export function historyMenu(
     'compareWorking',
   ])
   return count > 1
-    ? items.filter((item) => !singleOnly.has(item.id) && (item.id !== 'compare' || count === 2))
+    ? items.filter((item) => !singleOnly.has(item.id))
     : items
 }
 export function historyClipboard(action: string, entries: SvnLogEntry[], source: string): string {

@@ -16,8 +16,6 @@ export interface AppSettings {
   binaryConflictPolicy: BinaryConflictPolicy
   hideUnstagedBinaries: boolean
   autoDeleteMissingOnCommit: boolean
-  diffToolPath: string
-  diffToolArgs: string
   mergeToolPath: string
   mergeToolArgs: string
 }
@@ -35,8 +33,6 @@ const defaults: AppSettings = {
   binaryConflictPolicy: 'local',
   hideUnstagedBinaries: false,
   autoDeleteMissingOnCommit: false,
-  diffToolPath: '',
-  diffToolArgs: '["{left}", "{right}"]',
   mergeToolPath: '',
   mergeToolArgs: '["{base}", "{mine}", "{theirs}", "{merged}"]',
 }
@@ -49,7 +45,9 @@ function loadSettings(): AppSettings {
       const fallbackPolicy = autoResolveBinaries === false ? 'off' : defaults.binaryConflictPolicy
       return {
         ...defaults,
-        ...saved,
+        ...Object.fromEntries(Object.entries(saved).filter(([key]) =>
+          Object.prototype.hasOwnProperty.call(defaults, key)
+        )),
         binaryConflictPolicy:
           policy === 'off' || policy === 'local' || policy === 'incoming' ? policy : fallbackPolicy,
       }

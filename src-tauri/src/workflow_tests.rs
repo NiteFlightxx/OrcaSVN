@@ -1067,7 +1067,9 @@ fn history_presence_finishes_large_mixed_revision_commits_without_truncating_pat
 }
 
 #[test]
-fn revision_comparison_properties_and_external_diff_inputs_are_read_only() {
+fn internal_revision_comparison_and_properties_are_read_only() {
+    use crate::svn_tools::{workspace_compare, ComparisonTarget};
+
     let fixture = Fixture::new();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let before = fixture
@@ -1077,62 +1079,58 @@ fn revision_comparison_properties_and_external_diff_inputs_are_read_only() {
         .unwrap();
     fs::write(fixture.root().join("text.txt"), "committed version\n").unwrap();
     fixture.svn(Some(&fixture.dev), &["commit", "-m", "comparison fixture"]);
-    fixture.svn(Some(&fixture.dev), &["update"]);
+    fixture.svn(Some(&fixture.dev), &["update", "--", "text.txt"]);
+    assert_eq!(
+        fixture
+            .svn(Some(&fixture.dev), &["info", "--show-item", "revision"])
+            .trim(),
+        before.to_string()
+    );
     let after = fixture
-        .svn(Some(&fixture.dev), &["info", "--show-item", "revision"])
+        .svn(
+            Some(&fixture.dev),
+            &["info", "--show-item", "revision", "text.txt"],
+        )
         .trim()
         .parse::<u64>()
         .unwrap();
     fs::write(fixture.root().join("text.txt"), "uncommitted version\n").unwrap();
     fs::write(fixture.root().join("asset.uasset"), [0, 255, 2, 9]).unwrap();
     fixture.svn(Some(&fixture.dev), &["propset", "svn:ignore", "*.tmp", "."]);
+    fixture.svn(
+        Some(&fixture.dev),
+        &["propset", "test:local", "working property", "text.txt"],
+    );
     let status = fixture.svn(Some(&fixture.dev), &["status"]);
-    let comparison = runtime
-        .block_on(crate::external_tools::workspace_compare(
-            fixture.dev.clone(),
-            format!("{}/dev", fixture.url),
-            before,
-            Some(after),
-            false,
-        ))
-        .unwrap();
+    let source = format!("{}/dev", fixture.url);
+    let compare = |old, new, target| {
+        runtime
+            .block_on(workspace_compare(
+                fixture.dev.clone(),
+                source.clone(),
+                old,
+                new,
+                target,
+            ))
+            .unwrap()
+    };
+    let comparison = compare(before, Some(after), ComparisonTarget::Revision);
     assert!(comparison.contains("+committed version"));
     assert!(!comparison.contains("uncommitted version"));
-    let working = runtime
-        .block_on(crate::external_tools::workspace_compare(
-            fixture.dev.clone(),
-            String::new(),
-            after,
-            None,
-            true,
-        ))
-        .unwrap();
+    let base = compare(before, None, ComparisonTarget::Base);
+    assert!(base.contains("+committed version"));
+    assert!(!base.contains("uncommitted version") && !base.contains("test:local"));
+    let working = compare(after, None, ComparisonTarget::Working);
     assert!(working.contains("+uncommitted version"));
     let properties = runtime
-        .block_on(crate::external_tools::workspace_properties(
+        .block_on(crate::svn_tools::workspace_properties(
             fixture.dev.clone(),
-            ".".into(),
+            "text.txt".into(),
         ))
         .unwrap();
-    assert!(properties.contains("svn:ignore"));
+    assert!(properties.contains("test:local"));
+    assert!(!properties.contains("svn:ignore"));
     assert!(!properties.contains("uncommitted version"));
-    let directory = fixture.temp.join("tool-inputs");
-    fs::create_dir(&directory).unwrap();
-    let files = runtime
-        .block_on(crate::external_tools::prepare_inputs(
-            &fixture.dev,
-            "asset.uasset",
-            false,
-            &directory,
-        ))
-        .unwrap();
-    assert_eq!(fs::read(&files["left"]).unwrap(), [0, 1, 255, 7]);
-    assert_eq!(fs::read(&files["right"]).unwrap(), [0, 255, 2, 9]);
-    fs::write(&files["right"], b"tool edits a snapshot").unwrap();
-    assert_eq!(
-        fs::read(fixture.root().join("asset.uasset")).unwrap(),
-        [0, 255, 2, 9]
-    );
     assert_eq!(fixture.svn(Some(&fixture.dev), &["status"]), status);
 }
 fn isolated_test_parent(parent: &Path) -> bool {
@@ -1307,10 +1305,9 @@ fn external_merge_inputs_preserve_conflict_versions_and_require_separate_resolut
     let directory = fixture.temp.join("merge-inputs");
     fs::create_dir(&directory).unwrap();
     let inputs = runtime
-        .block_on(crate::external_tools::prepare_inputs(
+        .block_on(crate::external_tools::prepare_merge_inputs(
             &fixture.dev,
             "text.txt",
-            true,
             &directory,
         ))
         .unwrap();

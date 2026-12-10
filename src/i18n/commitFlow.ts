@@ -1,6 +1,10 @@
 export const commitFlowLocales = {
   'zh-CN': {
     checking: '正在检查所选路径…',
+    failureTitle: '提交失败',
+    failureHint: '请展开 SVN 输出查看具体原因。',
+    outOfDateTitle: '提交失败 · 本地版本已过期',
+    outOfDateHint: '请先更新受影响的路径。如果出现冲突，解决冲突并审阅本地改动后再提交。',
     adding: '正在添加文件，完成后请重新审阅…',
     committing: '正在提交到 SVN…',
     refreshing: '操作已结束，正在更新所选路径状态…',
@@ -8,6 +12,10 @@ export const commitFlowLocales = {
   },
   'zh-TW': {
     checking: '正在檢查所選路徑…',
+    failureTitle: '提交失敗',
+    failureHint: '請展開 SVN 輸出查看原因。',
+    outOfDateTitle: '提交失敗 · 本機版本已過期',
+    outOfDateHint: '請先更新受影響的路徑。若出現衝突，請解決衝突並檢查本機變更後再提交。',
     adding: '正在新增檔案，完成後請重新審閱…',
     committing: '正在提交至 SVN…',
     refreshing: '操作已結束，正在更新所選路徑狀態…',
@@ -15,6 +23,10 @@ export const commitFlowLocales = {
   },
   'en-US': {
     checking: 'Checking selected paths…',
+    failureTitle: 'Commit failed',
+    failureHint: 'Expand SVN output to see what went wrong.',
+    outOfDateTitle: 'Commit failed · Local version is out of date',
+    outOfDateHint: 'Update the affected paths. Resolve any conflicts and review your local changes before committing again.',
     adding: 'Adding files; review them again when finished…',
     committing: 'Submitting to SVN…',
     refreshing: 'Command finished; updating selected path status…',
@@ -23,6 +35,10 @@ export const commitFlowLocales = {
   },
   'ja-JP': {
     checking: '選択したパスを確認中…',
+    failureTitle: 'コミットに失敗しました',
+    failureHint: 'SVN の出力を開いて原因を確認してください。',
+    outOfDateTitle: 'コミットに失敗しました · ローカルのバージョンが古くなっています',
+    outOfDateHint: '対象のパスを更新し、競合があれば解決してください。ローカルの変更を確認してから再コミットしてください。',
     adding: 'ファイルを追加中です。完了後に再確認してください…',
     committing: 'SVN にコミット中…',
     refreshing: '操作終了。選択したパスの状態を更新中…',
@@ -31,6 +47,10 @@ export const commitFlowLocales = {
   },
   'ko-KR': {
     checking: '선택한 경로 확인 중…',
+    failureTitle: '커밋 실패',
+    failureHint: 'SVN 출력을 펼쳐 원인을 확인하세요.',
+    outOfDateTitle: '커밋 실패 · 로컬 버전이 최신이 아닙니다',
+    outOfDateHint: '영향을 받은 경로를 업데이트하고 충돌이 있으면 해결하세요. 로컬 변경 사항을 검토한 후 다시 커밋하세요.',
     adding: '파일 추가 중입니다. 완료 후 다시 검토하세요…',
     committing: 'SVN에 커밋하는 중…',
     refreshing: '명령이 종료되어 선택한 경로의 상태를 갱신 중…',

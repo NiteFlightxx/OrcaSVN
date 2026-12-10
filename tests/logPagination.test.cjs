@@ -187,6 +187,7 @@ test('history restoration retains the inspector tab and selected revision file',
 
 test('Ctrl-click compares two actual revisions and a plain click clears the comparison selection', async () => {
   const h = harness(query)
+  h.store.svnInfo = { url: 'file:///repo/dev', repository_root: 'file:///repo' }
   await h.reloadLogs()
   assert.equal(h.selectedLog.value.revision, entries[0].revision)
   h.selectHistoryRow(entries[2], { ctrlKey: true })
@@ -356,10 +357,10 @@ test('multi-revision cherry-pick passes an exact sparse set, and BASE/working co
  assert.equal(h.flow.plan.kind,'cherry-pick')
  h.selectedRevisions.value=[];h.flow.browsingUrl='file:///repo/dev'
  await h.runHistoryAction('compareBase')
- assert.deepEqual(Array.from(h.comparison.value.revisions),[entries[0].revision,100])
- assert.equal(h.comparison.value.ordered,true)
+ assert.deepEqual(Array.from(h.comparison.value.revisions),[entries[0].revision])
+ assert.equal(h.comparison.value.target,'base')
  await h.runHistoryAction('compareWorking')
  assert.equal(h.comparison.value.revisions[0],entries[0].revision)
- assert.equal(h.comparison.value.working,true)
+ assert.equal(h.comparison.value.target,'working')
  h.stop()
 })
