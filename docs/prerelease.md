@@ -39,4 +39,4 @@ Windows 预发布仅生成 NSIS EXE 安装包，因为 MSI 目标不支持 `alph
 
 发布前核对 Windows EXE 已上传。完成后在 [ForkSVN Releases](https://github.com/NiteFlightxx/OrcaSVN/releases) 选择对应版本并展开 Assets。候选版标记为 Pre-release。
 
-软件检查更新时只查询这个 Fork 的公开正式版本。尚无正式版、只有候选版时视为没有正式版更新；不会提示安装其他候选版本。
+「设置 → 关于 → 下载更新」查询本 Fork 的公开发布订阅，正式版和候选版都参与版本比较。发现新版本时，浏览器直接下载 Windows 安装包，随后运行安装包即可覆盖升级。访问或下载地址校验失败时，应用提示下载错误。
