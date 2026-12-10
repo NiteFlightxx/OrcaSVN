@@ -6,7 +6,8 @@ const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 const forcedColors = window.matchMedia('(forced-colors: active)')
 let initialized = false
 
-function applyTheme(theme: AppSettings['theme']) {
+function applyTheme({ theme, palette }: Pick<AppSettings, 'theme' | 'palette'>) {
+  document.documentElement.dataset.palette = palette
   const isDark = theme === 'dark' || (theme === 'auto' && systemTheme.matches)
   document.documentElement.classList.toggle('theme-dark', isDark)
   document.documentElement.classList.toggle('dark', isDark)
@@ -40,21 +41,15 @@ export function initializeTheme() {
   initialized = true
 
   const { settings } = useSettings()
-  applyTheme(settings.theme)
+  applyTheme(settings)
   watch(
-    () => settings.accent,
-    accent => { document.documentElement.dataset.accent = accent },
-    { immediate: true, flush: 'sync' },
-  )
-
-  watch(
-    () => settings.theme,
-    theme => applyTheme(theme),
+    () => [settings.theme, settings.palette],
+    () => applyTheme(settings),
     { flush: 'sync' },
   )
 
   systemTheme.addEventListener('change', () => {
-    if (settings.theme === 'auto') applyTheme('auto')
+    if (settings.theme === 'auto') applyTheme(settings)
   })
-  forcedColors.addEventListener('change', () => applyTheme(settings.theme))
+  forcedColors.addEventListener('change', () => applyTheme(settings))
 }

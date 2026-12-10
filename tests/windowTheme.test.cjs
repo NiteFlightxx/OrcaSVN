@@ -10,8 +10,8 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText
 
-function harness(theme, desktop = true) {
-  const settings = vue.reactive({ theme, accent: 'indigo' })
+function harness(theme, desktop = true, palette = 'liquid-glass') {
+  const settings = vue.reactive({ theme, palette })
   const classes = new Set()
   const element = { classList: { toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name) }, style: {}, dataset: {} }
   const body = { classList: { toggle() {} }, style: {} }
@@ -36,14 +36,17 @@ function harness(theme, desktop = true) {
     document: { documentElement: element, body },
     getComputedStyle: () => ({ getPropertyValue: name => {
       const dark = classes.has('theme-dark')
-      return name === '--source-titlebar' ? (dark ? '#101620' : '#e5eaf1') : (dark ? '#e9f1fb' : '#172435')
+      if (element.dataset.palette === 'ocean') {
+        return name === '--source-titlebar' ? (dark ? '#0f1a2b' : '#edf4fc') : (dark ? '#e9f3ff' : '#152a42')
+      }
+      return name === '--source-titlebar' ? (dark ? '#08090a' : '#fbfbfc') : (dark ? '#f4f4f5' : '#0b0b0c')
     } }),
   }
   vm.runInNewContext(compiled, context)
   const scope = vue.effectScope()
   scope.run(context.exports.initializeTheme)
   return {
-    settings, classes, calls, stop: () => scope.stop(),
+    settings, classes, calls, dataset: element.dataset, stop: () => scope.stop(),
     colorScheme: value => { const query = media.get('(prefers-color-scheme: dark)'); query.matches = value; query.change() },
     forcedColors: value => { const query = media.get('(forced-colors: active)'); query.matches = value; query.change() },
   }
@@ -51,19 +54,19 @@ function harness(theme, desktop = true) {
 
 test('native caption uses the same palette as saved and live workbench appearance', () => {
   const h = harness('dark')
-  assert.deepEqual(h.calls, [{ key: 'sync_window_chrome', dark: true, colors: { caption: 0x101620, text: 0xe9f1fb } }])
+  assert.deepEqual(h.calls, [{ key: 'sync_window_chrome', dark: true, colors: { caption: 0x08090a, text: 0xf4f4f5 } }])
   h.settings.theme = 'light'
-  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: false, colors: { caption: 0xe5eaf1, text: 0x172435 } })
+  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: false, colors: { caption: 0xfbfbfc, text: 0x0b0b0c } })
   h.colorScheme(true)
   assert.equal(h.calls.length, 2, 'a manual theme ignores changes to the system scheme')
   h.settings.theme = 'auto'
-  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: null, colors: { caption: 0x101620, text: 0xe9f1fb } })
+  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: null, colors: { caption: 0x08090a, text: 0xf4f4f5 } })
   h.colorScheme(false)
-  assert.equal(h.calls.at(-1).colors.caption, 0xe5eaf1)
+  assert.equal(h.calls.at(-1).colors.caption, 0xfbfbfc)
   h.forcedColors(true)
   assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: null, colors: null })
   h.forcedColors(false)
-  assert.equal(h.calls.at(-1).colors.caption, 0xe5eaf1)
+  assert.equal(h.calls.at(-1).colors.caption, 0xfbfbfc)
   h.stop()
 })
 
@@ -71,5 +74,19 @@ test('browser preview changes its theme without issuing native commands', () => 
   const h = harness('dark', false)
   assert.ok(h.classes.has('theme-dark'))
   assert.deepEqual(h.calls, [])
+  h.stop()
+})
+
+test('palette changes reach the native caption before color sampling and survive mode changes', () => {
+  const h = harness('light', true, 'ocean')
+  assert.equal(h.dataset.palette, 'ocean')
+  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: false, colors: { caption: 0xedf4fc, text: 0x152a42 } })
+  h.settings.theme = 'auto'
+  h.colorScheme(true)
+  assert.equal(h.dataset.palette, 'ocean')
+  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: null, colors: { caption: 0x0f1a2b, text: 0xe9f3ff } })
+  h.settings.palette = 'liquid-glass'
+  assert.equal(h.dataset.palette, 'liquid-glass')
+  assert.deepEqual(h.calls.at(-1), { key: 'sync_window_chrome', dark: null, colors: { caption: 0x08090a, text: 0xf4f4f5 } })
   h.stop()
 })

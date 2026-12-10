@@ -95,13 +95,16 @@ export const executePropertyResolution = (
 ) => invoke<Omit<TreeResolutionResult, 'file' | 'output'>>(
   'execute_property_resolution', { workspace, file, fingerprint, choices }
 )
-export type BinaryConflictSide = 'local' | 'incoming'
-export const repositoryResolveBinaries = (
-  path: string, files: string[], expectedUrl: string, side: BinaryConflictSide
+export const repositoryResolveConflictRules = (
+  path: string, files: string[], expectedUrl: string
 ) =>
   invoke<{ resolved: string[]; failures: Record<string, string>; status: WorkspaceStatusPatch | null; verificationFailed: boolean }>(
-    'repository_resolve_binaries', { path, files, expectedUrl, side },
+    'repository_resolve_conflict_rules', { path, files, expectedUrl },
   )
+export const matchConflictRules = (path: string, files: string[]) =>
+  invoke<string[]>('match_conflict_rules', { path, files })
+export const createConflictRules = (path: string) =>
+  invoke<{ directory: string; file: string }>('create_conflict_rules', { path })
 export const repositoryActivities = () => invoke<Record<string, unknown>[]>('repository_activities')
 export const assetStashCandidates = (path: string, files: string[]) => invoke<AssetNode[]>('asset_stash_candidates', { path, files })
 export const assetStashList = (path: string) => invoke<AssetStash[]>('asset_stash_list', { path })

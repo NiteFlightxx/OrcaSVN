@@ -1,4 +1,4 @@
-/* ForkSVN light and dark workbench palettes. Layout dimensions are shared. */
+/* ForkSVN Liquid Glass palette. Reading surfaces use the opaque surface tokens. */
 :root {
   --app-font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   --app-font-family-mono: "Cascadia Mono", Consolas, "Microsoft YaHei UI", "Microsoft YaHei", monospace;
@@ -23,160 +23,174 @@
   --app-size-list-row: 30px;
   --app-size-panel-header: 30px;
   --app-size-page-header: 34px;
+  --workbench-frame-radius: 12px;
+  --workbench-control-radius: 10px;
+  --workbench-overlay-radius: 18px;
   --el-font-size-base: 13px;
   --el-font-size-small: 12px;
   --workbench-field: var(--md-sys-color-surface-container-low);
   --workbench-popover: var(--md-sys-color-surface-container-lowest);
   --workbench-stroke: 0 0 0 1px var(--md-sys-color-outline-variant) inset;
-  --workbench-focus: 0 0 0 1px var(--md-sys-color-primary) inset,
-    0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
-  --workbench-overlay-shadow: 0 1px 2px rgba(12, 18, 36, .08), var(--app-shadow-floating);
+  --workbench-focus: 0 0 0 1px var(--workbench-ring) inset,
+    0 0 0 2px color-mix(in srgb, var(--workbench-ring) 25%, transparent);
+  --workbench-overlay-shadow: 0 1px 2px rgb(0 0 0 / .08), var(--app-shadow-floating);
+  --workbench-glass-chrome: linear-gradient(145deg, var(--source-titlebar), var(--workbench-stage));
+  --workbench-glass-control:
+    linear-gradient(150deg, var(--workbench-glass-highlight), transparent 60%),
+    var(--workbench-glass-base);
+  --workbench-glass-overlay:
+    linear-gradient(138deg, var(--workbench-glass-highlight), transparent 50%),
+    var(--workbench-glass-overlay-base);
+  --workbench-glass-sheen: linear-gradient(155deg, var(--workbench-glass-highlight), transparent 67%);
+  --workbench-glass-selected: var(--workbench-glass-sheen), var(--md-sys-color-primary-container);
+  --workbench-glass-primary: linear-gradient(150deg, rgb(255 255 255 / .08), transparent 65%),
+    var(--md-sys-color-primary);
+  --workbench-glass-hover: var(--workbench-glass-sheen), var(--md-sys-color-surface-container-high);
+  --workbench-glass-track: var(--md-sys-color-surface-container-highest);
+  --workbench-glass-rim: inset 0 1px 0 var(--workbench-glass-highlight),
+    inset 0 0 0 1px var(--workbench-glass-edge), 0 2px 5px var(--workbench-glass-shadow);
+  --workbench-frame-shadow: 0 0 0 1px var(--workbench-glass-edge), 0 4px 12px var(--workbench-glass-shadow);
+  --app-color-history-selection-bg: var(--md-sys-color-primary-container);
+  --app-color-history-selection-text: var(--md-sys-color-on-primary-container);
+  --app-color-history-bg: var(--md-sys-color-surface-container-lowest);
+  --app-color-history-text: var(--md-sys-color-on-surface);
+  --app-color-history-hover: var(--md-sys-color-surface-container);
+  --app-color-history-timeline: var(--md-sys-color-primary);
+  --asset-grid-surface: #121315;
+  --asset-grid-major: #262626;
+  --asset-grid-minor: #1d1d1f;
+  --asset-grid-selection: #3291ff;
+  --asset-diff-added: #4fd6a0;
+  --asset-diff-removed: #f58aa6;
+  --asset-diff-modified: #f2c27b;
+  --asset-diff-moved: #7cb0ff;
 }
+/* Liquid Glass UI site palette, src/styles.css at 476bd84c.
+   SVN indicator fills blend its semantic colors into the corresponding surface. */
 html:root {
-  --source-titlebar: #e5eaf1;
-  --source-toolbar: #f9fbfd;
-  --md-sys-color-surface: #f2f5f9;
-  --md-sys-color-surface-dim: #e5eaf1;
+  --app-shadow-floating: 0 14px 38px rgb(0 0 0 / .16);
+  --source-titlebar: #fbfbfc;
+  --source-toolbar: #f3f3f5;
+  --liquid-glass-stage: #ececee;
+  --workbench-stage: var(--liquid-glass-stage);
+  --workbench-brand: #3291ff;
+  --workbench-ring: #2788f5;
+  --workbench-glass-base: rgb(255 255 255 / .64);
+  --workbench-glass-overlay-base: rgb(251 251 252 / .94);
+  --workbench-glass-highlight: rgb(255 255 255 / .74);
+  --workbench-control-thumb: #ffffff;
+  --workbench-glass-edge: rgb(0 0 0 / .14);
+  --workbench-glass-shadow: rgb(0 0 0 / .12);
+  --md-sys-color-surface: #fbfbfc;
+  --md-sys-color-surface-dim: #ececee;
   --md-sys-color-surface-bright: #ffffff;
-  --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #f7f9fc;
-  --md-sys-color-surface-container: #edf1f6;
-  --md-sys-color-surface-container-high: #e5eaf1;
-  --md-sys-color-surface-container-highest: #dbe3ee;
-  --md-sys-color-on-surface: #172435;
-  --md-sys-color-on-surface-variant: #4b5b70;
-  --md-sys-color-outline: #738399;
-  --md-sys-color-outline-variant: #d7e0eb;
-  --md-sys-color-primary: #2455cb;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-hover: #1b46b3;
-  --md-sys-color-primary-active: #153990;
-  --md-sys-color-primary-container: #e3edff;
-  --md-sys-color-on-primary-container: #173d8a;
-  --app-color-status-modified-bg: #fff0cb;
-  --app-color-status-modified-text: #704408;
-  --app-color-status-added-bg: #def6eb;
-  --app-color-status-added-text: #16553d;
-  --app-color-status-error-bg: #fde7ee;
-  --app-color-status-error-text: #9c244e;
-  --app-color-status-unversioned-bg: #e8eef5;
-  --app-color-status-unversioned-text: #415268;
-  --app-color-diff-meta-bg: #eaf0f8;
-  --app-color-diff-meta-text: #3b5474;
-  --app-color-folder: #886116;
-  --app-color-scrollbar: #aebbd0;
-  --app-color-history-selection-bg: #e3edff;
-  --app-color-history-selection-text: #173d8a;
-  --app-color-history-bg: #ffffff;
-  --app-color-history-text: #182538;
-  --app-color-history-hover: #f2f6fb;
-  --app-color-history-timeline: #4775dc;
-  --md-sys-state-hover: color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent);
-  --md-sys-state-focus: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
-  --el-text-color-regular: var(--md-sys-color-on-surface);
-  --el-text-color-secondary: var(--md-sys-color-on-surface-variant);
-  --el-text-color-placeholder: #5e6e84;
+  --liquid-glass-panel: #ffffff;
+  --md-sys-color-surface-container-lowest: var(--liquid-glass-panel);
+  --md-sys-color-surface-container-low: #f6f6f7;
+  --md-sys-color-surface-container: #f3f3f5;
+  --md-sys-color-surface-container-high: #ececee;
+  --md-sys-color-surface-container-highest: #e5e5e5;
+  --md-sys-color-on-surface: #0b0b0c;
+  --md-sys-color-on-surface-variant: #66666e;
+  --md-sys-color-outline: rgba(0, 0, 0, .14);
+  --md-sys-color-outline-variant: rgba(0, 0, 0, .08);
+  --liquid-glass-primary: #0b0b0c;
+  --md-sys-color-primary: var(--liquid-glass-primary);
+  --md-sys-color-on-primary: #fbfbfc;
+  --md-sys-color-primary-hover: #262626;
+  --md-sys-color-primary-active: #171717;
+  --liquid-glass-selection: #ececee;
+  --md-sys-color-primary-container: var(--liquid-glass-selection);
+  --md-sys-color-on-primary-container: #0b0b0c;
+  --md-sys-color-secondary: #66666e;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #f3f3f5;
+  --md-sys-color-on-secondary-container: #0b0b0c;
+  --md-sys-color-tertiary: #6e6e75;
+  --md-sys-color-tertiary-container: #f6f6f7;
+  --md-sys-color-success: #007044;
+  --md-sys-color-warning: #954f00;
+  --md-sys-color-error: #b4234a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-info: #1b5bcc;
+  --app-color-status-modified-bg: #f4e8db;
+  --app-color-status-modified-text: #954f00;
+  --app-color-status-added-bg: #dceee6;
+  --app-color-status-added-text: #007044;
+  --app-color-status-error-bg: #f3dfe6;
+  --app-color-status-error-text: #b4234a;
+  --app-color-status-unversioned-bg: #f3f3f5;
+  --app-color-status-unversioned-text: #66666e;
+  --app-color-diff-meta-bg: #f3f3f5;
+  --app-color-diff-meta-text: #66666e;
+  --app-color-folder: #954f00;
+  --app-color-scrollbar: #a3a3a3;
+  --el-text-color-placeholder: #6e6e75;
+  --workbench-scrim: rgb(0 0 0 / .36);
 }
+
 html:root.theme-dark, html:root.dark {
-  --app-shadow-floating: 0 14px 38px rgba(4, 6, 18, .52);
-  --source-titlebar: #101620;
-  --source-toolbar: #1b2532;
-  --md-sys-color-surface: #141c27;
-  --md-sys-color-surface-dim: #10151e;
-  --md-sys-color-surface-bright: #2b394b;
-  --md-sys-color-surface-container-lowest: #17202c;
-  --md-sys-color-surface-container-low: #1b2532;
-  --md-sys-color-surface-container: #212c3b;
-  --md-sys-color-surface-container-high: #293648;
-  --md-sys-color-surface-container-highest: #334356;
-  --md-sys-color-on-surface: #e9f1fb;
-  --md-sys-color-on-surface-variant: #b8c7d9;
-  --md-sys-color-outline: #8496ac;
-  --md-sys-color-outline-variant: #37465b;
-  --md-sys-color-primary: #9bbdff;
-  --md-sys-color-on-primary: #102750;
-  --md-sys-color-primary-hover: #b7d0ff;
-  --md-sys-color-primary-active: #83aaf4;
-  --md-sys-color-primary-container: #263e67;
-  --md-sys-color-on-primary-container: #ddeaff;
-  --app-color-status-modified-bg: #3d2c1b;
-  --app-color-status-modified-text: #f4cb86;
-  --app-color-status-added-bg: #193a33;
-  --app-color-status-added-text: #a3ead0;
-  --app-color-status-error-bg: #48273b;
-  --app-color-status-error-text: #ffb8d1;
-  --app-color-status-unversioned-bg: #2a374a;
-  --app-color-status-unversioned-text: #d0dceb;
-  --app-color-diff-meta-bg: #25354b;
-  --app-color-diff-meta-text: #b9d1f6;
-  --app-color-folder: #e2bb79;
-  --app-color-scrollbar: #556b87;
-  --app-color-history-selection-bg: #263e67;
-  --app-color-history-selection-text: #ddeaff;
-  --app-color-history-bg: #141c27;
-  --app-color-history-text: #e9f1fb;
-  --app-color-history-hover: #212d3e;
-  --app-color-history-timeline: #87adff;
-  --md-sys-state-hover: color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent);
-  --md-sys-state-focus: color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);
-  --el-text-color-regular: var(--md-sys-color-on-surface);
-  --el-text-color-secondary: var(--md-sys-color-on-surface-variant);
-  --el-text-color-placeholder: #a6b7ce;
-}
-
-html:root[data-accent="teal"] {
-  --md-sys-color-primary: #067165;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-hover: #055d55;
-  --md-sys-color-primary-active: #064d47;
-  --md-sys-color-primary-container: #d9f5ed;
-  --md-sys-color-on-primary-container: #075348;
-  --app-color-history-timeline: #168777;
-  --app-color-history-selection-bg: var(--md-sys-color-primary-container);
-  --app-color-history-selection-text: var(--md-sys-color-on-primary-container);
-}
-
-html:root[data-accent="amber"] {
-  --md-sys-color-primary: #895006;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-hover: #713f02;
-  --md-sys-color-primary-active: #5e3400;
-  --md-sys-color-primary-container: #fff0d4;
-  --md-sys-color-on-primary-container: #694106;
-  --app-color-history-timeline: #a97624;
-  --app-color-history-selection-bg: var(--md-sys-color-primary-container);
-  --app-color-history-selection-text: var(--md-sys-color-on-primary-container);
-}
-
-html:root.theme-dark[data-accent="teal"] {
-  --md-sys-color-primary: #75dfcb;
-  --md-sys-color-on-primary: #103d36;
-  --md-sys-color-primary-hover: #9befdf;
-  --md-sys-color-primary-active: #58cbb4;
-  --md-sys-color-primary-container: #18443d;
-  --md-sys-color-on-primary-container: #c0f5e9;
-  --app-color-history-timeline: #75dfcb;
-  --app-color-history-selection-bg: var(--md-sys-color-primary-container);
-  --app-color-history-selection-text: var(--md-sys-color-on-primary-container);
-}
-
-html:root.theme-dark[data-accent="amber"] {
-  --md-sys-color-primary: #ffce82;
-  --md-sys-color-on-primary: #412800;
-  --md-sys-color-primary-hover: #ffe0a8;
-  --md-sys-color-primary-active: #e6b669;
-  --md-sys-color-primary-container: #48341e;
-  --md-sys-color-on-primary-container: #ffe1aa;
-  --app-color-history-timeline: #ffce82;
-  --app-color-history-selection-bg: var(--md-sys-color-primary-container);
-  --app-color-history-selection-text: var(--md-sys-color-on-primary-container);
+  --app-shadow-floating: 0 14px 38px rgb(0 0 0 / .52);
+  --source-titlebar: #08090a;
+  --source-toolbar: #131416;
+  --liquid-glass-stage: #121315;
+  --workbench-stage: var(--liquid-glass-stage);
+  --workbench-ring: #3291ff;
+  --workbench-glass-base: rgb(19 20 22 / .74);
+  --workbench-glass-overlay-base: rgb(13 14 16 / .94);
+  --workbench-glass-highlight: rgb(255 255 255 / .16);
+  --workbench-control-thumb: #f4f4f5;
+  --workbench-glass-edge: rgb(255 255 255 / .14);
+  --workbench-glass-shadow: rgb(0 0 0 / .42);
+  --md-sys-color-surface: #08090a;
+  --md-sys-color-surface-dim: #08090a;
+  --md-sys-color-surface-bright: #262626;
+  --liquid-glass-panel: #0d0e10;
+  --md-sys-color-surface-container-lowest: var(--liquid-glass-panel);
+  --md-sys-color-surface-container-low: #131416;
+  --md-sys-color-surface-container: #171717;
+  --md-sys-color-surface-container-high: #212121;
+  --md-sys-color-surface-container-highest: #262626;
+  --md-sys-color-on-surface: #f4f4f5;
+  --md-sys-color-on-surface-variant: #8e8f98;
+  --md-sys-color-outline: rgba(255, 255, 255, .14);
+  --md-sys-color-outline-variant: rgba(255, 255, 255, .075);
+  --liquid-glass-primary: #f4f4f5;
+  --md-sys-color-primary: var(--liquid-glass-primary);
+  --md-sys-color-on-primary: #08090a;
+  --md-sys-color-primary-hover: #ffffff;
+  --md-sys-color-primary-active: #e5e5e5;
+  --liquid-glass-selection: #262626;
+  --md-sys-color-primary-container: var(--liquid-glass-selection);
+  --md-sys-color-on-primary-container: #f4f4f5;
+  --md-sys-color-secondary: #8e8f98;
+  --md-sys-color-on-secondary: #08090a;
+  --md-sys-color-secondary-container: #131416;
+  --md-sys-color-on-secondary-container: #f4f4f5;
+  --md-sys-color-tertiary: #7c7d85;
+  --md-sys-color-tertiary-container: #0d0e10;
+  --md-sys-color-success: #4fd6a0;
+  --md-sys-color-warning: #f2c27b;
+  --md-sys-color-error: #f58aa6;
+  --md-sys-color-on-error: #08090a;
+  --md-sys-color-info: #7cb0ff;
+  --app-color-status-modified-bg: #32291e;
+  --app-color-status-modified-text: #f2c27b;
+  --app-color-status-added-bg: #17332a;
+  --app-color-status-added-text: #4fd6a0;
+  --app-color-status-error-bg: #38252d;
+  --app-color-status-error-text: #f58aa6;
+  --app-color-status-unversioned-bg: #212121;
+  --app-color-status-unversioned-text: #8e8f98;
+  --app-color-diff-meta-bg: #131416;
+  --app-color-diff-meta-text: #8e8f98;
+  --app-color-folder: #f2c27b;
+  --app-color-scrollbar: #525252;
+  --el-text-color-placeholder: #8e8f98;
+  --workbench-scrim: rgb(0 0 0 / .58);
 }
 
 /* Compact controls and shared focus/selection treatment. */
-.source-shell .app-mark strong {
-  font-weight: 700;
-  letter-spacing: .01em;
-}
 .source-shell .workspace-commit-composer {
   background: var(--md-sys-color-surface-container-low);
 }
@@ -186,3 +200,17 @@ html:root.theme-dark[data-accent="amber"] {
 button, select, input { color-scheme: inherit; }
 html.theme-dark, html.dark { color-scheme: dark; }
 html:not(.theme-dark):not(.dark) { color-scheme: light; }
+
+@media (forced-colors: active) {
+  html:root {
+    --workbench-glass-chrome: Canvas;
+    --workbench-glass-control: ButtonFace;
+    --workbench-glass-overlay: Canvas;
+    --workbench-glass-sheen: none;
+    --workbench-glass-selected: Highlight;
+    --workbench-glass-primary: ButtonFace;
+    --workbench-glass-hover: ButtonFace;
+    --workbench-glass-rim: none;
+    --workbench-frame-shadow: none;
+  }
+}

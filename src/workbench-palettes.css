@@ -1,0 +1,231 @@
+/* Preset roles are shared by the window and the miniature swatches.
+   SVN status colors are supplied by workbench-theme.css. */
+[data-palette="liquid-glass"] {
+  --palette-stage: var(--liquid-glass-stage);
+  --palette-panel: var(--liquid-glass-panel);
+  --palette-primary: var(--liquid-glass-primary);
+  --palette-selection: var(--liquid-glass-selection);
+}
+
+html:root[data-palette]:not([data-palette="liquid-glass"]) {
+  --source-titlebar: var(--palette-titlebar);
+  --source-toolbar: var(--palette-toolbar);
+  --workbench-stage: var(--palette-stage);
+  --workbench-brand: var(--palette-focus);
+  --workbench-ring: var(--palette-focus);
+  --workbench-control-thumb: var(--palette-text);
+  --workbench-glass-base: color-mix(in srgb, var(--palette-panel) 68%, transparent);
+  --workbench-glass-overlay-base: color-mix(in srgb, var(--palette-panel) 94%, transparent);
+  --workbench-glass-edge: var(--md-sys-color-outline);
+
+  --md-sys-color-surface: var(--palette-titlebar);
+  --md-sys-color-surface-dim: var(--palette-stage);
+  --md-sys-color-surface-bright: var(--palette-panel);
+  --md-sys-color-surface-container-lowest: var(--palette-panel);
+  --md-sys-color-surface-container-low: var(--palette-titlebar);
+  --md-sys-color-surface-container: var(--palette-toolbar);
+  --md-sys-color-surface-container-high: var(--palette-raised);
+  --md-sys-color-surface-container-highest: var(--palette-muted-surface);
+  --md-sys-color-on-surface: var(--palette-text);
+  --md-sys-color-on-surface-variant: var(--palette-muted);
+  --md-sys-color-outline: color-mix(in srgb, var(--palette-text) 30%, transparent);
+  --md-sys-color-outline-variant: color-mix(in srgb, var(--palette-text) 14%, transparent);
+  --md-sys-color-primary: var(--palette-primary);
+  --md-sys-color-on-primary: var(--palette-panel);
+  --md-sys-color-primary-hover: var(--palette-primary-hover);
+  --md-sys-color-primary-active: var(--palette-primary-active);
+  --md-sys-color-primary-container: var(--palette-selection);
+  --md-sys-color-on-primary-container: var(--palette-selection-text);
+  --md-sys-color-secondary: var(--palette-muted);
+  --md-sys-color-on-secondary: var(--palette-panel);
+  --md-sys-color-secondary-container: var(--palette-toolbar);
+  --md-sys-color-on-secondary-container: var(--palette-text);
+  --md-sys-color-tertiary: var(--palette-muted);
+  --md-sys-color-tertiary-container: var(--palette-titlebar);
+
+  --app-color-status-unversioned-bg: var(--palette-toolbar);
+  --app-color-status-unversioned-text: var(--palette-muted);
+  --app-color-diff-meta-bg: var(--palette-toolbar);
+  --app-color-diff-meta-text: var(--palette-muted);
+  --app-color-scrollbar: color-mix(in srgb, var(--palette-muted) 54%, var(--palette-panel));
+  --el-text-color-secondary: var(--palette-muted);
+  --el-text-color-placeholder: var(--palette-muted);
+}
+
+[data-palette="ocean"] {
+  --palette-titlebar: #edf4fc;
+  --palette-stage: #e0ebf9;
+  --palette-panel: #f9fbff;
+  --palette-toolbar: #ebf2fa;
+  --palette-raised: #d5e2f3;
+  --palette-muted-surface: #c8d9ee;
+  --palette-text: #152a42;
+  --palette-muted: #374e68;
+  --palette-primary: #215b9f;
+  --palette-primary-hover: #194d8b;
+  --palette-primary-active: #164276;
+  --palette-selection: #d8eaff;
+  --palette-selection-text: #123a67;
+  --palette-focus: #235da1;
+}
+
+:is(html.theme-dark, html.theme-dark *)[data-palette="ocean"] {
+  --palette-titlebar: #0f1a2b;
+  --palette-stage: #14243a;
+  --palette-panel: #182a40;
+  --palette-toolbar: #1c304a;
+  --palette-raised: #233b58;
+  --palette-muted-surface: #2c4562;
+  --palette-text: #e9f3ff;
+  --palette-muted: #bacbe0;
+  --palette-primary: #89bfff;
+  --palette-primary-hover: #a6ceff;
+  --palette-primary-active: #75aeef;
+  --palette-selection: #263f60;
+  --palette-selection-text: #dbeaff;
+  --palette-focus: #86baff;
+}
+
+[data-palette="iris"] {
+  --palette-titlebar: #f4effc;
+  --palette-stage: #ece3f9;
+  --palette-panel: #fefbff;
+  --palette-toolbar: #f3ecfb;
+  --palette-raised: #e3d8f2;
+  --palette-muted-surface: #d8caec;
+  --palette-text: #2d2243;
+  --palette-muted: #574568;
+  --palette-primary: #65429a;
+  --palette-primary-hover: #553483;
+  --palette-primary-active: #492971;
+  --palette-selection: #eaddfc;
+  --palette-selection-text: #463069;
+  --palette-focus: #6b43a2;
+}
+
+:is(html.theme-dark, html.theme-dark *)[data-palette="iris"] {
+  --palette-titlebar: #1b1427;
+  --palette-stage: #251a35;
+  --palette-panel: #2a203b;
+  --palette-toolbar: #322548;
+  --palette-raised: #3d2d54;
+  --palette-muted-surface: #483761;
+  --palette-text: #f8efff;
+  --palette-muted: #d6c5e8;
+  --palette-primary: #c4a4fa;
+  --palette-primary-hover: #d4bfff;
+  --palette-primary-active: #b694ec;
+  --palette-selection: #432f62;
+  --palette-selection-text: #f2e8ff;
+  --palette-focus: #c3a2f6;
+}
+
+[data-palette="forest"] {
+  --palette-titlebar: #edf5f0;
+  --palette-stage: #e0eee5;
+  --palette-panel: #f8fcf9;
+  --palette-toolbar: #e9f2ec;
+  --palette-raised: #d2e6da;
+  --palette-muted-surface: #c4dccf;
+  --palette-text: #172d25;
+  --palette-muted: #3c5649;
+  --palette-primary: #23684f;
+  --palette-primary-hover: #1b5a43;
+  --palette-primary-active: #164a36;
+  --palette-selection: #d3eddf;
+  --palette-selection-text: #184632;
+  --palette-focus: #22674e;
+}
+
+:is(html.theme-dark, html.theme-dark *)[data-palette="forest"] {
+  --palette-titlebar: #111e19;
+  --palette-stage: #172a22;
+  --palette-panel: #1d3128;
+  --palette-toolbar: #22382e;
+  --palette-raised: #2b4438;
+  --palette-muted-surface: #355044;
+  --palette-text: #eaf7ef;
+  --palette-muted: #b9d2c6;
+  --palette-primary: #83d9b3;
+  --palette-primary-hover: #9ce5c6;
+  --palette-primary-active: #6bc7a0;
+  --palette-selection: #264c3d;
+  --palette-selection-text: #dcf9e9;
+  --palette-focus: #80d7b1;
+}
+
+[data-palette="sand"] {
+  --palette-titlebar: #f8f1e7;
+  --palette-stage: #f0e5d4;
+  --palette-panel: #fffcf5;
+  --palette-toolbar: #f6ede0;
+  --palette-raised: #eadcc6;
+  --palette-muted-surface: #e3d1b7;
+  --palette-text: #35291d;
+  --palette-muted: #604d39;
+  --palette-primary: #79491f;
+  --palette-primary-hover: #67401e;
+  --palette-primary-active: #583415;
+  --palette-selection: #f5e2c4;
+  --palette-selection-text: #583716;
+  --palette-focus: #815225;
+}
+
+:is(html.theme-dark, html.theme-dark *)[data-palette="sand"] {
+  --palette-titlebar: #211a13;
+  --palette-stage: #2c2218;
+  --palette-panel: #33291f;
+  --palette-toolbar: #3b3024;
+  --palette-raised: #473a2b;
+  --palette-muted-surface: #544433;
+  --palette-text: #fcf0df;
+  --palette-muted: #ddc9af;
+  --palette-primary: #e9bb86;
+  --palette-primary-hover: #f3cea1;
+  --palette-primary-active: #d6a571;
+  --palette-selection: #503a25;
+  --palette-selection-text: #fdebd2;
+  --palette-focus: #e7b981;
+}
+
+[data-palette="rose"] {
+  --palette-titlebar: #fbf0f3;
+  --palette-stage: #f4e4ea;
+  --palette-panel: #fff9fc;
+  --palette-toolbar: #faedf1;
+  --palette-raised: #eed9e1;
+  --palette-muted-surface: #e5ccd7;
+  --palette-text: #36232c;
+  --palette-muted: #684752;
+  --palette-primary: #963d60;
+  --palette-primary-hover: #83304f;
+  --palette-primary-active: #702642;
+  --palette-selection: #f6dce7;
+  --palette-selection-text: #682642;
+  --palette-focus: #993e61;
+}
+
+:is(html.theme-dark, html.theme-dark *)[data-palette="rose"] {
+  --palette-titlebar: #23171e;
+  --palette-stage: #2e1d28;
+  --palette-panel: #34222e;
+  --palette-toolbar: #3d2836;
+  --palette-raised: #4a303f;
+  --palette-muted-surface: #56394a;
+  --palette-text: #fceef4;
+  --palette-muted: #e2c5d3;
+  --palette-primary: #f3a5c4;
+  --palette-primary-hover: #fbbcd6;
+  --palette-primary-active: #de90b0;
+  --palette-selection: #573146;
+  --palette-selection-text: #ffe3ef;
+  --palette-focus: #ef9fc0;
+}
+
+/* The filled primary buttons need an inner ring that contrasts with their fill. */
+@media (forced-colors: none) {
+  html:root[data-palette]:not([data-palette="liquid-glass"])
+    button:is(.el-button--primary, .tool-button-update):not(:disabled, .is-link, .is-text, .is-plain, [data-result]):focus-visible {
+    outline-color: var(--md-sys-color-on-primary);
+  }
+}

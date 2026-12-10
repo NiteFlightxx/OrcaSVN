@@ -639,7 +639,7 @@ defineExpose({ clearSelection })
   outline: none;
 }
 .change-row:has(:focus-visible)::before {
-  outline: 1px solid var(--md-sys-color-primary);
+  outline: 1px solid var(--workbench-ring);
   outline-offset: -1px;
 }
 .tree-count {

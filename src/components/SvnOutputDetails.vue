@@ -59,7 +59,7 @@ summary {
   font-weight: 500;
 }
 summary:focus-visible {
-  outline: 2px solid var(--md-sys-color-primary);
+  outline: 2px solid var(--workbench-ring);
   outline-offset: 2px;
   border-radius: 3px;
 }

@@ -23,8 +23,28 @@ const restrictContextMenu = (event: MouseEvent) => {
   event.preventDefault()
 }
 
-onMounted(() => document.addEventListener('contextmenu', restrictContextMenu, true))
-onBeforeUnmount(() => document.removeEventListener('contextmenu', restrictContextMenu, true))
+function positionButtonLight(event: PointerEvent) {
+  if (!(event.target instanceof Element) || (event.type === 'pointerdown' && event.button !== 0)) return
+  const button = event.target.closest<HTMLButtonElement>(
+    'button:is(.el-button, [data-glass-button]):not(:disabled, .is-disabled, .is-loading, [aria-disabled="true"], [aria-busy="true"])'
+  )
+  if (!button || (event.type === 'pointerover' && event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return
+  const rect = button.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  button.style.setProperty('--glass-light-x', `${event.clientX - rect.left}px`)
+  button.style.setProperty('--glass-light-y', `${event.clientY - rect.top}px`)
+}
+
+onMounted(() => {
+  document.addEventListener('contextmenu', restrictContextMenu, true)
+  document.addEventListener('pointerover', positionButtonLight, true)
+  document.addEventListener('pointerdown', positionButtonLight, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('contextmenu', restrictContextMenu, true)
+  document.removeEventListener('pointerover', positionButtonLight, true)
+  document.removeEventListener('pointerdown', positionButtonLight, true)
+})
 </script>
 
 <style>

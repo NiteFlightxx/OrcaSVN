@@ -30,7 +30,7 @@ function harness(options = {}) {
       this.statusIsStale = value
     },
   })
-  const settings = vue.reactive({ binaryConflictPolicy: 'local', ...options.settings })
+  const settings = vue.reactive({ conflictRuleWorkspaces: [workspace.currentPath], ...options.settings })
   const flow = vue.reactive({
     busy: false,
     refreshWarning: false,
@@ -69,7 +69,9 @@ function harness(options = {}) {
       }),
     },
     '@/api/workflows': {
-      repositoryResolveBinaries: async (...args) => {
+      matchConflictRules: options.matchConflictRules || (async (path, files) =>
+        files.filter(file => /(?:^|\/)Binaries\//i.test(path + '/' + file))),
+      repositoryResolveConflictRules: async (...args) => {
         calls.push(args)
         if (options.resolve) return options.resolve(...args)
         const resolved = args[1].filter(file => !file.endsWith('.txt'))
@@ -133,17 +135,15 @@ test('automatic binary resolution waits for fresh idle status, processes directo
     [
       'Binaries/Win64/a.dll',
       'Plugins/P/Binaries/b.so',
-      'Binaries/notes.txt',
-      'Binaries/property.dll',
     ]
   )
   assert.equal(h.calls.length, 1)
   assert.equal(h.patches.length, 1)
   assert.equal(h.activities.length, 1)
-  assert.match(h.activities[0].result.output, /autoBinaryResolved:3/)
+  assert.match(h.activities[0].result.output, /autoRuleResolved:2/)
   assert.deepEqual(
     h.workspace.rawStatusList.map((item) => item.path),
-    ['Source/a.dll', 'Binaries/notes.txt']
+    ['Source/a.dll', 'Binaries/notes.txt', 'Binaries/property.dll']
   )
   h.stop()
 })
@@ -179,7 +179,7 @@ test('background refreshes keep skipped and failed paths quiet until an explicit
   h.stop()
 })
 
-test('subworkspace candidates include ancestor Binaries and stale snapshots cannot trigger writes', async () => {
+test('subworkspace rules work on relative names and stale snapshots cannot trigger writes', async () => {
   const h = harness({
     workspace: {
       currentPath: '/fixture/wc/Plugins/P/Binaries',
@@ -272,7 +272,7 @@ test('a write with unverified status schedules recovery without waiting for it',
 test('disabled automation preserves existing conflicts until enabled, independently of hiding', async () => {
   const path = 'Plugins/P/Binaries/a.dll'
   const h = harness({
-    settings: { binaryConflictPolicy: 'off', hideUnstagedBinaries: true },
+    settings: { conflictRuleWorkspaces: [], binaryConflictPolicy: 'local', hideUnstagedBinaries: true },
     workspace: { rawStatusList: [entry(path)] },
   })
   await settle()
@@ -281,7 +281,7 @@ test('disabled automation preserves existing conflicts until enabled, independen
   await settle()
   assert.deepEqual(h.workspace.rawStatusList.map(item => item.path), [path])
   assert.equal(h.calls.length, 0)
-  h.settings.binaryConflictPolicy = 'local'
+  h.settings.conflictRuleWorkspaces = [h.workspace.currentPath]
   await settle()
   assert.deepEqual(Array.from(h.calls[0][1]), [path])
   assert.equal(h.workspace.rawStatusList.length, 0)
@@ -299,13 +299,13 @@ test('turning automation off during a batch applies its result and stops the nex
   h.workspace.rawStatusList = paths.map(path => entry(path))
   await settle()
   assert.equal(h.calls.length, 1)
-  h.settings.binaryConflictPolicy = 'off'
+  h.settings.conflictRuleWorkspaces = []
   finish({ resolved: paths.slice(0, 8), failures: {}, status: { paths: paths.slice(0, 8) } })
   await settle()
   assert.equal(h.patches.length, 1)
   assert.equal(h.calls.length, 1)
   assert.deepEqual(h.workspace.rawStatusList.map(item => item.path), paths.slice(8))
-  h.settings.binaryConflictPolicy = 'local'
+  h.settings.conflictRuleWorkspaces = [h.workspace.currentPath]
   await settle()
   assert.equal(h.calls.length, 2)
   assert.deepEqual(Array.from(h.calls[1][1]), paths.slice(8))
@@ -313,38 +313,16 @@ test('turning automation off during a batch applies its result and stops the nex
 })
 
 
-test('incoming resolves with its own policy and retries a conflict attempted under the local policy', async () => {
-  const file = 'Binaries/Editor.dll'
-  const h = harness({
-    workspace: { rawStatusList: [entry(file)] },
-    resolve: async (_workspace, files, _url, side) => side === 'incoming'
-      ? { resolved: files, failures: {}, status: { paths: files } }
-      : { resolved: [], failures: { [file]: 'local version unavailable' } },
-  })
-  await settle()
-  assert.equal(h.calls.length, 1)
-  assert.equal(h.calls[0][3], 'local')
-  h.settings.binaryConflictPolicy = 'incoming'
-  await settle()
-  assert.equal(h.calls.length, 2)
-  assert.equal(h.calls[1][3], 'incoming')
-  assert.match(h.activities[1].result.output, /autoBinaryResolvedIncoming:1/)
-  assert.equal(h.workspace.rawStatusList.length, 0)
-  h.stop()
-})
-
-test('persisted conflict preferences migrate safely and retain all three new choices', async () => {
+test('obsolete global conflict preferences are ignored and dropped on save', async () => {
   const compiled = ts.transpileModule(fs.readFileSync('src/composables/useSettings.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText
-  for (const [saved, expected] of [
-    [{}, 'local'],
-    [{ autoResolveBinaries: true }, 'local'],
-    [{ autoResolveBinaries: false }, 'off'],
-    [{ autoResolveBinaries: false, binaryConflictPolicy: 'unknown' }, 'off'],
-    [{ autoResolveBinaries: false, binaryConflictPolicy: 'incoming' }, 'incoming'],
-    [{ binaryConflictPolicy: 'off' }, 'off'],
-    [{ binaryConflictPolicy: 'local' }, 'local'],
+  for (const saved of [
+    { autoResolveBinaries: true },
+    { autoResolveBinaries: false },
+    { binaryConflictPolicy: 'incoming' },
+    { binaryConflictPolicy: 'off' },
+    { binaryConflictPolicy: 'local' },
   ]) {
     let stored = JSON.stringify({ hideUnstagedBinaries: true, ...saved })
     const localStorage = { getItem: () => stored, setItem: (_key, value) => { stored = value } }
@@ -355,13 +333,36 @@ test('persisted conflict preferences migrate safely and retain all three new cho
       require: name => name === 'vue' ? vue : { detectSystemLocale: () => 'en-US' },
     }))
     const { settings, updateSettings } = exports.useSettings()
-    assert.equal(settings.binaryConflictPolicy, expected)
+    assert.equal(Object.hasOwn(settings, 'binaryConflictPolicy'), false)
+    assert.deepEqual(Array.from(settings.conflictRuleWorkspaces), [])
     assert.equal(settings.hideUnstagedBinaries, true)
-    updateSettings({ binaryConflictPolicy: expected === 'incoming' ? 'off' : 'incoming' })
+    updateSettings({ conflictRuleWorkspaces: ['/fixture/wc'] })
     await vue.nextTick()
     const savedAgain = JSON.parse(stored)
-    assert.equal(savedAgain.binaryConflictPolicy, settings.binaryConflictPolicy)
+    assert.equal(Object.hasOwn(savedAgain, 'binaryConflictPolicy'), false)
+    assert.deepEqual(savedAgain.conflictRuleWorkspaces, ['/fixture/wc'])
     assert.equal(Object.hasOwn(savedAgain, 'autoResolveBinaries'), false)
     scope.stop()
   }
+})
+
+test('workspace rules apply to custom binary paths and leave other paths pending', async () => {
+  const h = harness({
+    matchConflictRules: async (path, files) => {
+      assert.equal(path, '/fixture/wc')
+      return files.filter(file => file.startsWith('Generated/'))
+    },
+    workspace: { rawStatusList: [
+      entry('Binaries/a.dll'),
+      entry('Generated/pack.blob'),
+      entry('Generated/mixed.blob', 'conflicted'),
+    ] },
+  })
+  await settle()
+  assert.equal(h.calls.length, 1)
+  assert.deepEqual(Array.from(h.calls[0][1]), ['Generated/pack.blob'])
+  assert.equal(h.calls[0].length, 3)
+  assert.match(h.activities[0].result.output, /autoRuleResolved:1/)
+  assert.deepEqual(h.workspace.rawStatusList.map(file => file.path), ['Binaries/a.dll', 'Generated/mixed.blob'])
+  h.stop()
 })

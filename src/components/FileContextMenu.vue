@@ -20,6 +20,7 @@
         <div v-if="item.children" class="file-menu-submenu" @mouseenter="openSubmenu(item)">
           <button
             role="menuitem"
+            data-glass-button
             :data-submenu="item.id"
             aria-haspopup="menu"
             :aria-expanded="submenu === item.id"
@@ -42,6 +43,7 @@
               v-for="child in item.children"
               :key="child.id"
               role="menuitem"
+              data-glass-button
               type="button"
               class="context-menu-item nested"
               :class="{ danger: child.danger }"
@@ -58,6 +60,7 @@
         <button
           v-else
           role="menuitem"
+          data-glass-button
           type="button"
           class="context-menu-item"
           :class="{ danger: item.danger }"
@@ -263,10 +266,11 @@ function navigate(event: KeyboardEvent) {
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: 5px;
-  background: var(--workbench-popover);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius-lg);
-  box-shadow: var(--workbench-overlay-shadow);
+  background: var(--workbench-glass-overlay);
+  border: 1px solid var(--workbench-glass-edge);
+  border-radius: var(--workbench-frame-radius);
+  box-shadow: var(--workbench-glass-rim), var(--workbench-overlay-shadow);
+  backdrop-filter: blur(12px);
 }
 .file-menu-notice {
   margin: 4px 6px;
@@ -285,11 +289,11 @@ function navigate(event: KeyboardEvent) {
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: 5px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius-lg);
-  background: var(--workbench-popover);
+  border: 1px solid var(--workbench-glass-edge);
+  border-radius: var(--workbench-frame-radius);
+  background: var(--workbench-glass-overlay);
   color: var(--md-sys-color-on-surface);
-  box-shadow: var(--workbench-overlay-shadow);
+  box-shadow: var(--workbench-glass-rim), var(--workbench-overlay-shadow);
   box-sizing: border-box;
 }
 .context-menu-item,
@@ -327,7 +331,7 @@ function navigate(event: KeyboardEvent) {
 }
 .context-menu-item:focus-visible,
 .file-menu-submenu > button:focus-visible {
-  outline: 1px solid var(--md-sys-color-primary);
+  outline: 1px solid var(--workbench-ring);
   outline-offset: -1px;
 }
 .file-menu-submenu > button[aria-expanded='true'] {

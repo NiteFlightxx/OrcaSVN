@@ -116,16 +116,42 @@ pub async fn checkout(
     execute_svn(&args_refs, None).await
 }
 
-pub async fn update(path: &str, revision: Option<u64>) -> Result<String, SvnError> {
-    update_paths(path, revision, &[]).await
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UpdatePolicy {
+    pub recommended: bool,
+    pub merge_same_path_adds: bool,
+    pub adopt_unversioned: bool,
+}
+
+impl Default for UpdatePolicy {
+    fn default() -> Self {
+        Self {
+            recommended: true,
+            merge_same_path_adds: true,
+            adopt_unversioned: true,
+        }
+    }
 }
 
 pub async fn update_paths(
     path: &str,
     revision: Option<u64>,
     paths: &[String],
+    policy: UpdatePolicy,
 ) -> Result<String, SvnError> {
-    let mut args = vec!["update".to_owned(), "--accept".into(), "postpone".into()];
+    let accept = if policy.recommended {
+        "recommended"
+    } else {
+        "postpone"
+    };
+    let mut args = vec!["update".to_owned(), "--accept".into(), accept.into()];
+    if policy.merge_same_path_adds {
+        args.push("--adds-as-modification".into());
+    }
+    if policy.adopt_unversioned {
+        args.push("--force".into());
+    }
 
     if let Some(rev) = revision {
         args.push("-r".to_string());
@@ -143,7 +169,19 @@ pub async fn update_paths(
     }
 
     let args_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    execute_svn(&args_refs, Some(path)).await
+    let result = execute_svn(&args_refs, Some(path)).await;
+    // Older SVN clients reject the accept value during argument parsing.
+    // Do not retry errors from an update that might have changed the worktree.
+    if policy.recommended
+        && matches!(&result, Err(SvnError::CommandFailed(message))
+        if message.lines().any(|line| line.starts_with("svn: E205000:")
+            && line.contains("'recommended'") && (line.contains("--accept value") || line.contains("'accept' ARG"))))
+    {
+        let mut fallback = args_refs;
+        fallback[2] = "postpone";
+        return execute_svn(&fallback, Some(path)).await;
+    }
+    result
 }
 
 fn resolve_workspace_file_path(workspace: &str, file: &str) -> Result<PathBuf, SvnError> {
@@ -939,14 +977,38 @@ pub async fn incoming_log(
 }
 
 pub fn parse_update_conflicts(output: &str) -> Vec<String> {
-    let mut conflicts = Vec::new();
+    let mut paths: Vec<(String, bool, bool)> = Vec::new();
     for line in output.lines() {
         if let Some(path) = conflict_path_from_update_line(line) {
-            if !conflicts.contains(&path) {
-                conflicts.push(path);
+            let columns = line.as_bytes();
+            let content_or_property = columns[..2].contains(&b'C');
+            let tree = columns[3] == b'C';
+            if let Some((_, previous_file, previous_tree)) =
+                paths.iter_mut().find(|entry| entry.0 == path)
+            {
+                *previous_file |= content_or_property;
+                *previous_tree |= tree;
+            } else {
+                paths.push((path, content_or_property, tree));
+            }
+        } else if let Some(path) = line
+            .trim()
+            .strip_prefix("Tree conflict at '")
+            .and_then(|path| path.strip_suffix("' marked as resolved."))
+        {
+            let normalized = normalize_svn_path(path);
+            if let Some((_, _, tree)) = paths
+                .iter_mut()
+                .find(|entry| normalize_svn_path(&entry.0) == normalized)
+            {
+                *tree = false;
             }
         }
     }
+    let mut conflicts: Vec<String> = paths
+        .into_iter()
+        .filter_map(|(path, file, tree)| (file || tree).then_some(path))
+        .collect();
     if conflicts.is_empty() {
         for line in output.lines() {
             let trimmed = line.trim();
@@ -979,7 +1041,7 @@ fn conflict_summary_count(line: &str) -> Option<u64> {
         .iter()
         .find_map(|label| line.strip_prefix(label))?
         .trim();
-    count.parse().ok()
+    count.split_whitespace().next()?.parse().ok()
 }
 
 fn parse_auth_user(output: &str, repository_root: &str) -> Option<SvnAuthUser> {
@@ -1992,7 +2054,7 @@ mod tests {
     // Uses an isolated local repository; never touches a user's working copy.
     #[test]
     fn incoming_log_and_add_keep_pending_commits_and_deliberate_mime_types() {
-        use super::{incoming_log, update};
+        use super::{incoming_log, update_paths, UpdatePolicy};
         use std::process::Command;
         if Command::new("svnadmin").arg("--version").output().is_err() {
             eprintln!("Skipping local repository test: svnadmin is unavailable");
@@ -2085,7 +2147,9 @@ mod tests {
         run(&other, &["delete", "conflict.txt"]);
         run(&other, &["commit", "-m", "remove"]);
         std::fs::write(wc.join("conflict.txt"), "edit\n").unwrap();
-        let output = runtime.block_on(update(wc_path, None)).unwrap();
+        let output = runtime
+            .block_on(update_paths(wc_path, None, &[], UpdatePolicy::default()))
+            .unwrap();
         assert_eq!(parse_update_conflicts(&output), vec!["conflict.txt"]);
         let statuses = runtime.block_on(super::status(wc_path)).unwrap();
         assert!(statuses

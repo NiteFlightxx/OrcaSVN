@@ -7,7 +7,7 @@
         trigger="click"
         @command="handleShellCommand"
       >
-        <button class="menu-button">{{ $t(menu.label) }}</button>
+        <button class="menu-button" data-glass-button>{{ $t(menu.label) }}</button>
         <template #dropdown
           ><el-dropdown-menu
             ><el-dropdown-item
@@ -23,13 +23,6 @@
       </el-dropdown>
     </nav>
     <div class="repository-tabs">
-      <button
-        class="app-mark"
-        :title="$t('workspace.openWorkspace')"
-        @click="handleWorkspaceCommand('__open__')"
-      >
-        <img class="brand-logo" src="/forksvn.svg" alt="" /><strong>ForkSVN</strong>
-      </button>
       <div class="repository-tab-list" role="tablist" :aria-label="$t('sourceUI.repositories')">
         <div
           v-for="path in openTabs"
@@ -66,6 +59,7 @@
       <el-dropdown trigger="click" @command="handleWorkspaceCommand"
         ><button
           class="add-repository"
+          data-glass-button
           :title="$t('sourceUI.recentRepositories')"
           :aria-label="$t('sourceUI.recentRepositories')"
         >
@@ -96,6 +90,7 @@
       <div class="toolbar-group toolbar-primary">
         <button
           class="tool-button icon-only"
+          data-glass-button
           :title="$t('sourceUI.toggleSidebar')"
           :aria-label="$t('sourceUI.toggleSidebar')"
           :aria-pressed="compactNavigation ? mobileSidebarOpen : showSidebar"
@@ -105,6 +100,8 @@
         </button>
         <button
           class="tool-button"
+          data-glass-button
+          :aria-busy="workspaceStore.isLoading"
           :disabled="!workspaceStore.currentPath || workspaceStore.isLoading || workflow.busy"
           :title="$t('menu.refresh')"
           :aria-label="$t('menu.refresh')"
@@ -113,52 +110,65 @@
           <el-icon :class="{ 'is-loading': workspaceStore.isLoading }"><Refresh /></el-icon
           ><span>{{ $t('menu.refresh') }}</span>
         </button>
-        <button
-          class="tool-button tool-button-update"
-          :disabled="!workspaceStore.currentPath || workspaceStore.isLoading || workflow.busy"
-          :title="$t('menu.update')"
-          :aria-label="$t('menu.update')"
-          :aria-busy="updating"
-          @click="updateWorkspace()"
-        >
-          <el-icon :class="{ 'is-loading': updating }"><RefreshRight /></el-icon
-          ><span>{{ $t('menu.update') }}</span>
-        </button>
-        <el-dropdown trigger="click" :disabled="!workspaceStore.svnInfo?.url || workflow.busy" @command="handleShellCommand">
-          <button class="tool-button icon-only options-button" :aria-label="$t('appFlow.updateOptions')" :title="$t('appFlow.updateOptions')" :disabled="!workspaceStore.svnInfo?.url || workflow.busy">
-            <el-icon><ArrowDown /></el-icon>
+        <div class="toolbar-split">
+          <button
+            class="tool-button tool-button-update"
+            data-glass-button
+            :data-result="updateButtonResult || undefined"
+            :disabled="!workspaceStore.currentPath || workspaceStore.isLoading || workflow.busy"
+            :title="updateButtonLabel"
+            :aria-label="updateButtonLabel"
+            :aria-busy="updating"
+            @click="updateWorkspace()"
+          >
+            <el-icon :class="{ 'is-loading': updating }">
+              <CircleCheck v-if="updateButtonResult === 'completed'" />
+              <Warning v-else-if="updateButtonResult" />
+              <RefreshRight v-else />
+            </el-icon
+            ><span>{{ $t('menu.update') }}</span>
           </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="update-revision">{{ $t('appFlow.updateRevision') }}</el-dropdown-item>
-              <el-dropdown-item command="update-paths">{{ $t('appFlow.updatePaths') }}</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-        <button
-          class="tool-button"
-          :disabled="!workspaceStore.currentPath || workflow.busy"
-          :title="$t('svnTools.cleanup') + ' · ' + $t('svnTools.cleanupHint')"
-          :aria-label="$t('svnTools.cleanup')"
-          @click="handleShellCommand('cleanup')"
-        >
-          <el-icon><Brush /></el-icon><span>{{ $t('common.cleanup') }}</span>
-        </button>
-        <el-dropdown trigger="click" :disabled="!workspaceStore.svnInfo?.url || workflow.busy" @command="handleShellCommand">
-          <button class="tool-button icon-only options-button" :aria-label="$t('appFlow.cleanupOptions')" :title="$t('appFlow.cleanupOptions')" :disabled="!workspaceStore.svnInfo?.url || workflow.busy">
-            <el-icon><ArrowDown /></el-icon>
+          <el-dropdown trigger="click" :disabled="!workspaceStore.svnInfo?.url || workflow.busy" @command="handleShellCommand">
+            <button class="tool-button icon-only options-button" data-glass-button :aria-label="$t('appFlow.updateOptions')" :title="$t('appFlow.updateOptions')" :disabled="!workspaceStore.svnInfo?.url || workflow.busy">
+              <el-icon class="glass-menu-chevron"><ArrowDown /></el-icon>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="update-revision">{{ $t('appFlow.updateRevision') }}</el-dropdown-item>
+                <el-dropdown-item command="update-paths">{{ $t('appFlow.updatePaths') }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+        <div class="toolbar-split">
+          <button
+            class="tool-button"
+            data-glass-button
+            :disabled="!workspaceStore.currentPath || workflow.busy || cleaning"
+            :title="$t('svnTools.cleanup') + ' · ' + $t('svnTools.cleanupHint')"
+            :aria-label="$t('svnTools.cleanup')"
+            :aria-busy="cleaning"
+            @click="handleShellCommand('cleanup')"
+          >
+            <el-icon :class="{ 'is-loading': cleaning }"><Loading v-if="cleaning" /><Brush v-else /></el-icon><span>{{ $t('common.cleanup') }}</span>
           </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="cleanup-cache">{{ $t('appFlow.cleanupCache') }}</el-dropdown-item>
-              <el-dropdown-item command="cleanup-paths">{{ $t('appFlow.cleanupPaths') }}</el-dropdown-item>
-              <el-dropdown-item command="recovery">{{ $t('appFlow.recovery') }}</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+          <el-dropdown trigger="click" :disabled="!workspaceStore.svnInfo?.url || workflow.busy" @command="handleShellCommand">
+            <button class="tool-button icon-only options-button" data-glass-button :aria-label="$t('appFlow.cleanupOptions')" :title="$t('appFlow.cleanupOptions')" :disabled="!workspaceStore.svnInfo?.url || workflow.busy">
+              <el-icon class="glass-menu-chevron"><ArrowDown /></el-icon>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="cleanup-cache">{{ $t('appFlow.cleanupCache') }}</el-dropdown-item>
+                <el-dropdown-item command="cleanup-paths">{{ $t('appFlow.cleanupPaths') }}</el-dropdown-item>
+                <el-dropdown-item command="recovery">{{ $t('appFlow.recovery') }}</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
       </div>
       <button
         class="repository-identity"
+        data-glass-button
         :disabled="!workspaceStore.currentPath"
         :title="workflow.identity?.url"
         @click="focusBranches"
@@ -175,13 +185,14 @@
         >
           <button
             class="tool-button"
+            data-glass-button
             :disabled="!workspaceStore.currentPath"
             :title="$t('menu.openIn')"
             :aria-label="$t('menu.openIn')"
           >
             <el-icon><component :is="selectedOpenTargetIcon" /></el-icon
             ><span>{{ $t('menu.openIn') }}</span
-            ><el-icon class="chevron"><ArrowDown /></el-icon>
+            ><el-icon class="chevron glass-menu-chevron"><ArrowDown /></el-icon>
           </button>
           <template #dropdown
             ><el-dropdown-menu
@@ -197,6 +208,7 @@
         </el-dropdown>
         <button
           class="tool-button"
+          data-glass-button
           :title="$t('menu.settings') + ' · Ctrl+,'"
           :aria-label="$t('menu.settings')"
           @click="navigateTo('settings')"
@@ -397,15 +409,7 @@
             })
           }}</span
           ><span v-if="workspaceStore.svnInfo">r{{ workspaceStore.svnInfo.revision }}</span
-          ><button
-            v-if="updateState === 'available'"
-            class="version-update"
-            :title="$t('appUpdate.viewRelease')"
-            @click="openReleasePage"
-          >
-            v{{ appVersion }}<span class="update-dot"></span
-            >{{ $t('appUpdate.available', { version: latestVersion }) }}</button
-          ><span v-else>v{{ appVersion }}</span>
+          ><span>v{{ appVersion }}</span>
         </div>
       </footer>
     </div>
@@ -435,7 +439,7 @@ import { useStashStore } from '@/stores/stash'
 import { stashRecords, selectedStashKey } from '@/utils/stashSelection'
 import { useWorkspace } from '@/composables/useWorkspace'
 import { useWorkspaceErrorToast } from '@/composables/useWorkspaceErrorToast'
-import { useUpdateCheck } from '@/composables/useUpdateCheck'
+import { appVersion } from '@/utils/appRelease'
 import { useSvnUpdate, svnUpdateFeedback } from '@/composables/useSvnUpdate'
 import { useAutomaticBinaryResolution } from '@/composables/useAutomaticBinaryResolution'
 import { persistRepositoryUi, repositoryUi, reorderTabs, tabsToClose } from '@/utils/repositoryUi'
@@ -461,6 +465,26 @@ const stashStore = useStashStore()
 const workflow = useWorkflowStore()
 onUnmounted(useAutomaticBinaryResolution())
 const { updateWorkspace, updating } = useSvnUpdate()
+const cleaning = ref(false)
+const updateButtonResult = ref<'completed' | 'conflicts' | 'failed' | null>(null)
+const updateButtonLabel = computed(() => {
+  if (updating.value) return t('updateProgress.running')
+  if (!updateButtonResult.value) return t('menu.update')
+  return t('updateProgress.' + updateButtonResult.value, { count: svnUpdateFeedback.conflicts.length })
+})
+watch(
+  [() => svnUpdateFeedback.finishedAt, () => workspaceStore.currentPath, () => workspaceStore.svnInfo?.url],
+  ([finishedAt, workspace, branch], [previousFinishedAt], onCleanup) => {
+    updateButtonResult.value = null
+    if (!finishedAt || finishedAt === previousFinishedAt || workspace !== svnUpdateFeedback.workspace ||
+      branch !== svnUpdateFeedback.branch) return
+    const state = svnUpdateFeedback.state
+    if (state === 'idle' || state === 'running') return
+    updateButtonResult.value = state
+    const timer = window.setTimeout(() => { updateButtonResult.value = null }, 1800)
+    onCleanup(() => window.clearTimeout(timer))
+  },
+)
 const updateRequest = ref<{ kind: 'updateRevision' | 'updatePaths' | 'cleanupCache' | 'cleanupPaths'; workspace: string; branch: string } | null>(null)
 const updateInput = ref('')
 const updateInputError = ref('')
@@ -733,13 +757,6 @@ function resizeSidebar(event: PointerEvent) {
 function finishResize() {
   resizing = false
 }
-const {
-  currentVersion: appVersion,
-  state: updateState,
-  latestVersion,
-  checkForUpdates,
-  openReleasePage,
-} = useUpdateCheck()
 const cachedViews = ref(['WorkspaceView', 'LogView', 'UpdateView'])
 const statusRefreshIntervalMs = 60_000
 let statusRefreshTimer: number | undefined
@@ -820,11 +837,14 @@ async function handleShellCommand(command: string) {
   }
   if (command === 'cleanup') {
     const path = workspaceStore.currentPath
-    if (!path || workflow.busy) return
+    if (!path || workflow.busy || cleaning.value) return
+    cleaning.value = true
     try {
       await workflow.perform(t('svnTools.cleanup'), () => svnCleanup(path))
     } catch (error) {
       workspaceStore.setError(String(error))
+    } finally {
+      cleaning.value = false
     }
     return
   }
@@ -910,7 +930,6 @@ onMounted(async () => {
   window.addEventListener('resize', updateNavigationSize)
   window.addEventListener('focus', handleFocus)
   window.addEventListener('beforeunload', saveRepositoryView)
-  void checkForUpdates()
   await openStartupWorkspace(await launchWorkspacePath().catch(() => null))
   if (workspaceStore.currentPath) await restoreRepositoryView(workspaceStore.currentPath)
   statusRefreshTimer = window.setInterval(refreshStatusSilently, statusRefreshIntervalMs)
@@ -938,8 +957,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 4px;
   padding: 0 8px;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--source-titlebar);
+  border-bottom: 1px solid var(--workbench-glass-edge);
+  background: var(--workbench-glass-base);
 }
 .menu-button {
   border: 0;
@@ -963,8 +982,9 @@ onUnmounted(() => {
   width: 24%;
   border: 0;
   border-radius: var(--app-radius-full);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  height: 28px;
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
   color: inherit;
   padding: 3px 12px;
 }
@@ -982,7 +1002,7 @@ onUnmounted(() => {
   color: var(--md-sys-color-primary);
 }
 .repository-identity:hover:not(:disabled) {
-  background: var(--md-sys-color-surface-container);
+  background: var(--workbench-glass-sheen), var(--md-sys-color-primary-container);
 }
 .repository-toolbar > .toolbar-group {
   flex: 1;
@@ -997,6 +1017,7 @@ onUnmounted(() => {
   padding: 0 10px;
   font-size: var(--app-font-size-sm);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
 }
 .sidebar-repository strong {
   overflow: hidden;
@@ -1112,7 +1133,7 @@ onUnmounted(() => {
   grid-template-rows: 24px 32px 40px minmax(0, 1fr) auto;
   height: 100vh;
   overflow: hidden;
-  background: var(--md-sys-color-surface);
+  background: var(--workbench-glass-chrome);
   color: var(--md-sys-color-on-surface);
 }
 button {
@@ -1125,24 +1146,8 @@ button:disabled {
 .repository-tabs {
   display: flex;
   align-items: stretch;
-  background: var(--source-titlebar);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
   min-width: 0;
-}
-.app-mark {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 0 14px;
-  background: none;
-  border: 0;
-  font-size: 13px;
-  color: var(--md-sys-color-primary);
-}
-.app-mark strong {
-  color: var(--md-sys-color-on-surface);
-  font-size: var(--app-font-size-sm);
+  padding-inline: 6px;
 }
 .repository-tab-list {
   display: flex;
@@ -1164,7 +1169,7 @@ button:disabled {
   position: absolute;
   z-index: -1;
   inset: 3px 2px;
-  border-radius: var(--app-radius);
+  border-radius: var(--workbench-control-radius);
   content: '';
   pointer-events: none;
 }
@@ -1172,8 +1177,8 @@ button:disabled {
   background: var(--md-sys-state-hover);
 }
 .repository-tab.active::before {
-  background: var(--workbench-popover);
-  box-shadow: var(--workbench-stroke), 0 1px 2px rgba(12, 18, 36, .08);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
 }
 .repository-tab.active > button[role='tab'] .el-icon {
   color: var(--md-sys-color-primary);
@@ -1216,10 +1221,12 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 8px;
-  background: var(--source-toolbar);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  gap: 10px;
+  padding: 0 12px;
+  margin: 2px 6px 3px;
+  background: var(--workbench-glass-control);
+  border-radius: var(--workbench-frame-radius);
+  box-shadow: var(--workbench-glass-rim);
   min-width: 0;
 }
 .toolbar-group {
@@ -1232,6 +1239,23 @@ button:disabled {
   justify-content: flex-start;
   flex: 1;
 }
+.toolbar-split {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: var(--app-radius-full);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
+}
+.toolbar-split > .tool-button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.toolbar-split .options-button {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 1px solid var(--workbench-glass-edge);
+}
 .toolbar-right {
   justify-content: flex-end;
 }
@@ -1239,27 +1263,25 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 28px;
   padding: 4px 9px;
   border: 0;
-  border-radius: var(--app-radius);
+  border-radius: var(--app-radius-full);
   background: none;
   font-size: var(--app-font-size-sm);
   white-space: nowrap;
   transition: background-color var(--app-transition-fast);
 }
-.tool-button:hover:not(:disabled) {
+.tool-button:hover:not(:disabled, [data-result], [aria-expanded='true']) {
   background: var(--md-sys-state-hover);
 }
-.tool-button-update:not(:disabled) {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
+.tool-button-update:not(:disabled, [data-result]) {
+  background: var(--workbench-glass-primary);
+  color: var(--md-sys-color-on-primary);
   font-weight: 600;
 }
-.tool-button-update:not(:disabled):hover {
-  background: color-mix(
-    in srgb, var(--md-sys-color-primary-container) 88%, var(--md-sys-color-primary)
-  );
+.tool-button-update:not(:disabled, [data-result]):hover {
+  background: var(--md-sys-color-primary-hover);
 }
 .tool-button .el-icon {
   font-size: 17px;
@@ -1268,7 +1290,7 @@ button:disabled {
   font-size: var(--app-font-size-2xs);
 }
 .options-button { padding-inline: 4px; }
-.options-button .el-icon { font-size: 12px; }
+.toolbar-split .options-button .el-icon { font-size: 11px; }
 .toolbar-divider {
   height: 20px;
   width: 1px;
@@ -1307,12 +1329,12 @@ button:disabled {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--md-sys-color-surface-container-low);
+  margin: 3px 3px 5px 6px;
+  border-radius: var(--workbench-frame-radius);
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: var(--workbench-frame-shadow);
 }
 .sidebar-resizer {
-  background: linear-gradient(
-    90deg, transparent 1px, var(--md-sys-color-outline-variant) 1px 2px, transparent 2px
-  );
   touch-action: none;
   cursor: col-resize;
 }
@@ -1361,7 +1383,10 @@ summary {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  margin: 3px 6px 5px 3px;
+  border-radius: var(--workbench-frame-radius);
   background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: var(--workbench-frame-shadow);
 }
 .route-header {
   height: 32px;
@@ -1420,8 +1445,8 @@ summary {
   gap: 12px;
   height: 24px;
   padding: 0 9px;
-  border-top: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--md-sys-color-surface-container);
+  border-top: 1px solid var(--workbench-glass-edge);
+  background: var(--workbench-glass-base);
   font-size: var(--app-font-size-2xs);
   color: var(--md-sys-color-on-surface-variant);
 }
@@ -1436,21 +1461,6 @@ summary {
   gap: 12px;
   align-items: center;
   flex-shrink: 0;
-}
-.version-update {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  border: 0;
-  background: none;
-  color: var(--md-sys-color-primary);
-  font-size: var(--app-font-size-2xs);
-}
-.update-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--md-sys-color-primary);
 }
 @media (max-width: 1000px) {
   .toolbar-primary .tool-button {
@@ -1467,11 +1477,13 @@ summary {
   .repository-name {
     display: none;
   }
-  .app-mark strong {
-    display: none;
-  }
   .current-branch {
     max-width: 140px;
+  }
+}
+@media (max-width: 700px) {
+  .route-workbench {
+    margin-inline-start: 6px;
   }
 }
 .sidebar-backdrop {

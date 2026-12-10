@@ -289,15 +289,23 @@ header h2 { margin: 0; }
 header a { margin-left: auto; color: var(--md-sys-color-primary); }
 .recovery-columns { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 16px; }
 .record-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.record-list button { text-align: left; padding: 9px; border: 1px solid transparent; border-radius: 6px;
-  background: var(--md-sys-color-surface-container-low); color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.record-list button { text-align: left; padding: 9px; border: 1px solid transparent; border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control); box-shadow: var(--workbench-glass-rim); color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.record-list button:hover:enabled { background: var(--workbench-glass-hover); }
 .record-list button[aria-pressed='true'] {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
+  background: var(--workbench-glass-selected);
+  color: var(--md-sys-color-on-primary-container);
 }
 .record-list button.current-record { border-color: var(--md-sys-color-primary); }
 .record-list small { display: block; }
-.record-detail { min-width: 0; overflow-wrap: anywhere; }
+.record-detail {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--workbench-frame-radius);
+  background: var(--md-sys-color-surface-container-low);
+  overflow-wrap: anywhere;
+}
 .muted, small { color: var(--md-sys-color-on-surface-variant); }
 .error { color: var(--md-sys-color-error); white-space: pre-wrap; overflow-wrap: anywhere; }
 .saved-files { display: flex; flex-direction: column; max-height: 35vh; overflow: auto; }

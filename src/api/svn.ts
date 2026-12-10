@@ -45,12 +45,18 @@ export async function svnCheckout(
   return invoke<CommandResult>('svn_checkout', { url, path, revision, depth, ignoreExternals })
 }
 
-export async function svnUpdate(path: string, revision?: number, expectedUrl?: string): Promise<CommandResult> {
-  return invoke<CommandResult>('svn_update', { path, revision, expectedUrl })
+export interface SvnUpdatePolicy {
+  recommended: boolean
+  mergeSamePathAdds: boolean
+  adoptUnversioned: boolean
 }
 
-export const svnUpdateSelection = (path: string, targets: string[], expectedUrl: string) =>
-  invoke<CommandResult>('svn_update_selection', { path, targets, expectedUrl })
+export async function svnUpdate(path: string, revision?: number, expectedUrl?: string, policy?: SvnUpdatePolicy): Promise<CommandResult> {
+  return invoke<CommandResult>('svn_update', { path, revision, expectedUrl, policy })
+}
+
+export const svnUpdateSelection = (path: string, targets: string[], expectedUrl: string, policy?: SvnUpdatePolicy) =>
+  invoke<CommandResult>('svn_update_selection', { path, targets, expectedUrl, policy })
 
 export async function svnCommit(
   path: string,

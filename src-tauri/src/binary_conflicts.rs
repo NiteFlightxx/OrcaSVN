@@ -1,28 +1,17 @@
-//! Automatic conflict resolution for generated binaries and Unreal module manifests.
+//! Automatic file-content conflict resolution for selected binaries and module manifests.
 //! Backs up each conflict before applying the selected version.
 use crate::workflows as w;
 use quick_xml::{events::Event, Reader};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{collections::BTreeMap, fs, io::Read, path::Path};
+use tauri::Manager;
 
 const MAX_BATCH: usize = 8;
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum ResolutionSide {
     Local,
     Incoming,
-}
-
-fn in_binaries(path: &str) -> bool {
-    let parts: Vec<_> = path.split(['/', '\\']).collect();
-    parts.len() > 1
-        && !parts
-            .iter()
-            .any(|part| part.is_empty() || *part == "." || *part == "..")
-        && parts[..parts.len() - 1]
-            .iter()
-            .any(|part| part.eq_ignore_ascii_case("Binaries"))
 }
 
 fn mime_type(xml: &str) -> w::Result<String> {
@@ -88,8 +77,8 @@ async fn automatic_resolution(
     }) {
         return Ok(None);
     }
-    // Replacing file contents cannot safely resolve tree or property conflicts.
-    if matches!(side, ResolutionSide::Incoming) && conflict.kind != "content" {
+    // A path-level resolve can clear multiple classes of conflict.
+    if conflict.kind != "content" {
         return Ok(None);
     }
     let root = Path::new(&info.root);
@@ -200,10 +189,10 @@ fn conflicted(entry: &crate::SvnStatus) -> bool {
 
 pub(crate) async fn resolve_batch(
     data: &Path,
+    profile: &Path,
     path: &str,
     files: &[String],
     expected_url: &str,
-    side: ResolutionSide,
 ) -> w::Result<BatchResult> {
     if files.is_empty() || files.len() > MAX_BATCH {
         return Err("Invalid automatic resolution batch size".into());
@@ -223,14 +212,15 @@ pub(crate) async fn resolve_batch(
     if workspace_url != expected_url {
         return Err("Working-copy branch changed".into());
     }
+    let rules = crate::conflict_rules::load(profile, &workspace)?;
     let mut result = BatchResult::default();
     let mut candidates = BTreeMap::new();
     for file in files {
         match w::safe_child(&workspace, file) {
             Ok(full) if full.is_file() => {
                 let relative = prefix.join(file).to_string_lossy().replace('\\', "/");
-                if in_binaries(&relative) {
-                    candidates.insert(relative, file.clone());
+                if let Some(selected) = crate::conflict_rules::side(&rules, file) {
+                    candidates.insert(relative, (file.clone(), selected));
                 }
             }
             Ok(_) => {}
@@ -245,13 +235,27 @@ pub(crate) async fn resolve_batch(
     let targets: Vec<_> = candidates.keys().map(|file| w::target(file)).collect();
     let before = exact_status(&info.root, &targets).await?;
     let mut prepared = BTreeMap::new();
-    for (relative, file) in &candidates {
-        let Some(entry) = before.get(relative).filter(|entry| conflicted(entry)) else {
+    for (relative, (file, selected)) in &candidates {
+        let Some(entry) = before.get(relative).filter(|entry| {
+            entry.status_code == "conflicted"
+                && entry.prop_status != "conflicted"
+                && !entry.switched
+        }) else {
             continue;
         };
         let prepare = async {
             let current = w::inspect_conflict(&info, entry, false).await?;
-            let Some((strategy, properties)) = automatic_resolution(&info, &current, side).await?
+            let mut target_url = w::valid_url(expected_url)?;
+            target_url
+                .path_segments_mut()
+                .map_err(|_| "Invalid workspace URL")?
+                .pop_if_empty()
+                .extend(file.split('/'));
+            if w::field(&current.details, "url") != target_url.as_str() {
+                return Ok(None);
+            }
+            let Some((strategy, properties)) =
+                automatic_resolution(&info, &current, *selected).await?
             else {
                 return Ok(None);
             };
@@ -309,7 +313,7 @@ pub(crate) async fn resolve_batch(
             for relative in prepared.keys() {
                 result
                     .failures
-                    .insert(candidates[relative].clone(), error.clone());
+                    .insert(candidates[relative].0.clone(), error.clone());
             }
             return Ok(result);
         }
@@ -322,7 +326,7 @@ pub(crate) async fn resolve_batch(
         entries: Vec::new(),
     };
     for (relative, strategy) in prepared {
-        let file = &candidates[&relative];
+        let file = &candidates[&relative].0;
         let entry = after.get(&relative);
         if entry.is_some_and(conflicted) {
             result.failures.insert(
@@ -366,37 +370,28 @@ async fn verify_source(
 }
 
 #[tauri::command]
-pub(crate) async fn repository_resolve_binaries(
+pub(crate) async fn repository_resolve_conflict_rules(
     app: tauri::AppHandle,
     path: String,
     files: Vec<String>,
     expected_url: String,
-    side: ResolutionSide,
 ) -> w::Result<BatchResult> {
-    resolve_batch(&w::data_dir(&app)?, &path, &files, &expected_url, side).await
+    let storage = app.state::<crate::app_storage::Storage>();
+    resolve_batch(
+        &storage.data,
+        &storage.profile_dir(),
+        &path,
+        &files,
+        &expected_url,
+    )
+    .await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn matches_directory_components_only() {
-        for path in [
-            "Binaries/Win64/a.dll",
-            "Plugins/P/Binaries/Linux/a.so",
-            "binaries\\a.bin",
-        ] {
-            assert!(in_binaries(path));
-        }
-        for path in [
-            "Binaries",
-            "BinariesOld/a.dll",
-            "Content/a.dll",
-            "Binaries/../Content/a.dll",
-            "/Binaries/a.dll",
-        ] {
-            assert!(!in_binaries(path));
-        }
+    fn reads_the_mime_type_property_only() {
         assert_eq!(mime_type("<properties><property name=\"other\">text/plain</property><property name=\"svn:mime-type\">application/octet-stream</property></properties>").unwrap(), "application/octet-stream");
     }
 }

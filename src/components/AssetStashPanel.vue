@@ -588,6 +588,8 @@ watch(creatingDialog, (open) => {
 .stash-inspector > .actions {
   padding: 4px;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: var(--workbench-control-radius) var(--workbench-control-radius) 0 0;
   min-height: 28px;
   flex-shrink: 0;
 }
@@ -669,6 +671,7 @@ header p {
   overflow: auto;
   padding: 12px;
   background: var(--md-sys-color-surface-container);
+  border-radius: var(--workbench-frame-radius);
   font-size: 12px;
   margin-top: 12px;
 }

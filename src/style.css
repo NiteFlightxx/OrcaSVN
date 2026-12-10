@@ -1,5 +1,6 @@
 @import './design-tokens.css';
 @import './workbench-theme.css';
+@import './workbench-palettes.css';
 
 * {
   box-sizing: border-box;
@@ -30,7 +31,7 @@ body {
 
 /* 聚焦样式 */
 :focus-visible {
-  outline: 2px solid var(--md-sys-color-primary);
+  outline: 2px solid var(--workbench-ring);
   outline-offset: 2px;
   border-radius: var(--app-radius-xs);
 }
@@ -41,6 +42,12 @@ textarea,
 select {
   font: inherit;
   color: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--el-text-color-placeholder);
+  opacity: 1;
 }
 
 a {
@@ -104,20 +111,6 @@ a:hover {
     box-shadow var(--app-transition-fast),
     background-color var(--app-transition-fast),
     border-color var(--app-transition-fast);
-}
-
-.el-button:not(.is-disabled):active {
-  transform: scale(0.98);
-}
-
-.el-button:not(.is-disabled):hover {
-  box-shadow: none;
-}
-
-.el-button.is-link:hover,
-.el-button.is-text:hover {
-  transform: none;
-  box-shadow: none;
 }
 
 .el-button--primary {
@@ -407,17 +400,6 @@ a:hover {
   border-color: var(--md-sys-color-outline-variant);
 }
 
-.el-message {
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: var(--md-sys-color-on-surface);
-  box-shadow: var(--md-sys-elevation-3);
-}
-
-.el-message .el-message__content {
-  color: var(--md-sys-color-surface-container-lowest);
-}
-
 /* 共享样式类 */
 .card-header,
 .header-actions {
@@ -649,33 +631,6 @@ a:hover {
   color: var(--md-sys-color-on-surface);
 }
 
-.theme-dark .el-input__wrapper,
-.theme-dark .el-textarea__inner,
-.theme-dark .el-select__wrapper,
-.theme-dark .el-input-group__prepend,
-.theme-dark .el-input-group__append {
-  box-shadow: 0 0 0 1px var(--md-sys-color-outline-variant) inset;
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface);
-}
-
-.theme-dark .el-input__wrapper:hover,
-.theme-dark .el-textarea__inner:hover,
-.theme-dark .el-select__wrapper:hover {
-  box-shadow: 0 0 0 1px var(--md-sys-color-outline) inset;
-}
-
-.theme-dark .el-input__wrapper.is-focus,
-.theme-dark .el-textarea__inner:focus,
-.theme-dark .el-select__wrapper.is-focus {
-  box-shadow: 0 0 0 2px var(--md-sys-color-primary) inset;
-}
-
-.theme-dark .el-dialog {
-  background: var(--md-sys-color-surface);
-  border: 1px solid var(--md-sys-color-outline-variant);
-}
-
 .theme-dark .el-dialog__header {
   border-bottom-color: var(--md-sys-color-outline-variant);
 }
@@ -690,27 +645,6 @@ a:hover {
 
 .theme-dark ::-webkit-scrollbar-thumb:hover {
   background: var(--md-sys-color-outline);
-}
-
-.theme-dark .el-button--default {
-  background: var(--md-sys-color-surface-container);
-  border-color: var(--md-sys-color-outline-variant);
-  color: var(--md-sys-color-on-surface);
-}
-
-.theme-dark .el-button--default:hover {
-  background: var(--md-sys-color-surface-container-high);
-  border-color: var(--md-sys-color-outline);
-}
-
-.theme-dark .el-tag {
-  background: var(--md-sys-color-surface-container);
-  border-color: var(--md-sys-color-outline-variant);
-  color: var(--md-sys-color-on-surface);
-}
-
-.theme-dark .el-alert {
-  background: var(--md-sys-color-surface-container);
 }
 
 .theme-dark .empty-panel,
@@ -974,8 +908,7 @@ body,
 }
 
 .theme-dark .fork-toolbar,
-.theme-dark .shell-sidebar,
-.theme-dark .fork-status {
+.theme-dark .shell-sidebar {
   color: var(--md-sys-color-on-surface-variant);
   background: var(--md-sys-color-surface-container-low) !important;
   border-color: var(--md-sys-color-outline-variant);
@@ -1056,9 +989,6 @@ body,
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
-  .el-button:not(.is-disabled):active {
-    transform: none;
-  }
 }
 
 .el-button--danger:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {
@@ -1075,11 +1005,6 @@ body,
 .el-dialog__headerbtn {
   top: 8px;
   right: 8px;
-}
-.theme-dark .el-input__wrapper,
-.theme-dark .el-select__wrapper,
-.theme-dark .el-textarea__inner {
-  background: var(--md-sys-color-surface-container-lowest);
 }
 .theme-dark .el-button--primary:not(.is-disabled):hover {
   background: var(--md-sys-color-primary-hover);

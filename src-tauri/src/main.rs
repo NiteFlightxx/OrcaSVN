@@ -1,9 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_release;
+mod app_storage;
 mod asset_stash;
 mod binary_conflicts;
 mod blueprint_compare;
 mod conflict_review;
+mod conflict_rules;
 mod discard;
 mod external_tools;
 mod file_actions;
@@ -646,8 +649,16 @@ async fn svn_update(
     path: String,
     revision: Option<u64>,
     expected_url: Option<String>,
+    policy: Option<svn::UpdatePolicy>,
 ) -> Result<CommandResult, String> {
-    run_workspace_update(path, revision, expected_url, Vec::new()).await
+    run_workspace_update(
+        path,
+        revision,
+        expected_url,
+        Vec::new(),
+        policy.unwrap_or_default(),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -655,11 +666,19 @@ async fn svn_update_selection(
     path: String,
     targets: Vec<String>,
     expected_url: String,
+    policy: Option<svn::UpdatePolicy>,
 ) -> Result<CommandResult, String> {
     if targets.is_empty() || targets.len() > 50 || expected_url.is_empty() {
         return Err("Select between 1 and 50 paths in a verified working copy".into());
     }
-    run_workspace_update(path, None, Some(expected_url), targets).await
+    run_workspace_update(
+        path,
+        None,
+        Some(expected_url),
+        targets,
+        policy.unwrap_or_default(),
+    )
+    .await
 }
 
 async fn run_workspace_update(
@@ -667,6 +686,7 @@ async fn run_workspace_update(
     revision: Option<u64>,
     expected_url: Option<String>,
     targets: Vec<String>,
+    policy: svn::UpdatePolicy,
 ) -> Result<CommandResult, String> {
     let started = std::time::Instant::now();
     let _writer = workflows::acquire(&path).await?;
@@ -678,11 +698,7 @@ async fn run_workspace_update(
     let targets = validate_update_targets(&path, targets).await?;
     let check_ms = started.elapsed().as_secs_f64() * 1000.;
     let started = std::time::Instant::now();
-    let result = if targets.is_empty() {
-        svn::update(&path, revision).await
-    } else {
-        svn::update_paths(&path, revision, &targets).await
-    };
+    let result = svn::update_paths(&path, revision, &targets, policy).await;
     let update_ms = started.elapsed().as_secs_f64() * 1000.;
     // A failed update can already have changed files. Never let an older cached
     // inventory satisfy a later poll, and do not wait for its scan mutex here.
@@ -794,8 +810,7 @@ async fn svn_status(
     svn::cached_status(
         &path,
         force.unwrap_or(false),
-        app.path()
-            .app_cache_dir()
+        app_storage::cache_dir(&app)
             .ok()
             .map(|path| path.join("workspace-status")),
     )
@@ -1093,10 +1108,45 @@ mod launch_arg_tests {
 
 fn main() {
     tracing_subscriber::fmt::init();
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    if let Err(error) = window_chrome::set_app_user_model_id(&context.config().identifier) {
+        tracing::warn!(%error, "Could not set the Windows application identity");
+    }
 
     tauri::Builder::default()
         .setup(|app| {
+            let migration_only = std::env::args_os().any(|arg| arg == "--migrate-local-data");
+            let storage = app_storage::Storage::select(app.handle(), migration_only);
+            if migration_only {
+                match storage {
+                    Ok(_) => std::process::exit(0),
+                    Err(err) => {
+                        eprintln!("{err}");
+                        std::process::exit(1);
+                    }
+                }
+            }
+            let storage = storage?;
+            let profile = storage.profile.clone();
+            app.manage(storage);
             workflows::register_app(app.handle().clone());
+            if app.get_webview_window("main").is_none() {
+                if let Some(config) = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|config| config.label == "main")
+                {
+                    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
+                    if let Some(profile) = profile {
+                        builder.data_directory(profile).build()?;
+                    } else {
+                        builder.build()?;
+                    }
+                }
+            }
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(error) = window_chrome::set_taskbar_icon(&window) {
@@ -1109,6 +1159,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
+            app_release::latest_windows_installer,
             window_chrome::sync_window_chrome,
             svn_tools::svn_workspace_action,
             file_actions::workspace_item_details,
@@ -1154,7 +1205,9 @@ fn main() {
             property_resolution::preview_property_resolution,
             property_resolution::execute_property_resolution,
             workflows::repository_resolve,
-            binary_conflicts::repository_resolve_binaries,
+            binary_conflicts::repository_resolve_conflict_rules,
+            conflict_rules::match_conflict_rules,
+            conflict_rules::create_conflict_rules,
             workflows::repository_activities,
             configure_svn_executable,
             launch_workspace_path,
@@ -1195,6 +1248,6 @@ fn main() {
             restore_unversioned_files,
             read_gitignore,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

@@ -137,13 +137,18 @@ watch(() => flow.busy, (busy) => { if (!busy && expanded.value) void loadHistory
   height: 6px;
   accent-color: var(--md-sys-color-primary);
 }
+.operation-progress progress[value] { appearance: none; }
 .activity-panel {
-  border-top: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--md-sys-color-surface-container-lowest);
+  margin: 0 6px 4px;
+  border: 1px solid var(--workbench-glass-edge);
+  border-radius: var(--workbench-frame-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
 }
 .activity-trigger {
   background: none;
   border: 0;
+  border-radius: var(--workbench-control-radius);
   color: inherit;
   padding: 6px 16px;
   cursor: pointer;
@@ -155,10 +160,10 @@ watch(() => flow.busy, (busy) => { if (!busy && expanded.value) void loadHistory
   gap: 8px;
 }
 .activity-trigger:hover {
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--md-sys-state-hover);
 }
 .activity-trigger:focus-visible {
-  outline: 2px solid var(--md-sys-color-primary);
+  outline: 2px solid var(--workbench-ring);
   outline-offset: -2px;
 }
 .activity-summary,
@@ -175,13 +180,22 @@ watch(() => flow.busy, (busy) => { if (!busy && expanded.value) void loadHistory
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface-variant);
 }
-.phase-label:is([data-phase='executing'], [data-phase='refreshing'], [data-phase='checking'], [data-phase='completed'], [data-phase='added']) {
-  color: var(--md-sys-color-primary);
+.phase-label:is([data-phase='executing'], [data-phase='refreshing'], [data-phase='checking']) {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+.phase-label:is([data-phase='completed'], [data-phase='added']) {
+  background: var(--app-color-status-added-bg);
+  color: var(--app-color-status-added-text);
 }
 .phase-label[data-phase='conflicts'] {
+  background: var(--app-color-status-modified-bg);
   color: var(--app-color-status-modified-text);
 }
-.phase-label[data-phase='failed'],
+.phase-label[data-phase='failed'] {
+  background: var(--app-color-status-error-bg);
+  color: var(--app-color-status-error-text);
+}
 .refresh-warning {
   color: var(--md-sys-color-error);
 }
@@ -195,6 +209,9 @@ watch(() => flow.busy, (busy) => { if (!busy && expanded.value) void loadHistory
   overflow: auto;
   padding: 8px 16px;
   font-size: 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  border-radius: 0 0 var(--workbench-control-radius) var(--workbench-control-radius);
 }
 .activity-records pre {
   white-space: pre-wrap;

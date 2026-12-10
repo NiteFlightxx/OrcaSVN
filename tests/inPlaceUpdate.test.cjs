@@ -25,6 +25,7 @@ function harness() {
     '@/utils/repositoryUi': { repositoryUi: () => ({}) },
     '@/utils/branches': {},
     './workspace': { useWorkspaceStore: () => workspace },
+    '@/composables/useSettings': { useSettings: () => ({ settings: {} }) },
     '@/stores/workspace': { useWorkspaceStore: () => workspace },
     '@/api/workflows': { repositoryIdentity: async () => { throw new Error('fixture: no remote') } },
     '@/composables/useWorkspace': { useWorkspace: () => ({ refreshStatusAfterMutation: async () => { throw new Error('Update must not use the generic foreground refresh') },

@@ -7,7 +7,7 @@
     <el-empty v-if="!workspace.currentPath" :description="t('workspace.noWorkspace')" />
     <template v-else>
       <div class="tool-tabs" role="group" :aria-label="t('svnTools.title')">
-        <button v-for="tab in tabs" :key="tab" :aria-pressed="section === tab" :disabled="busy"
+        <button v-for="tab in tabs" :key="tab" data-glass-button :aria-pressed="section === tab" :disabled="busy"
           @click="section = tab">{{ t('svnTools.' + tab) }}</button>
       </div>
 
@@ -326,24 +326,49 @@ async function execute() {
 h1 { font-size: 22px; margin: 0 0 6px; }
 h2 { font-size: 16px; margin: 0 0 14px; }
 header code { overflow-wrap: anywhere; }
-.tool-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 16px 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.tool-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  margin: 16px 0;
+  padding: 4px;
+  border-radius: var(--workbench-frame-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
+}
 .tool-tabs button, .entry-action, .directory-link { background: none; border: 0; color: inherit; cursor: pointer; padding: 7px 10px; }
-.tool-tabs button[aria-pressed="true"] { border-bottom: 2px solid var(--md-sys-color-primary); font-weight: 600; }
+.tool-tabs button, .entry-action { border-radius: var(--workbench-control-radius); }
+.tool-tabs button:hover, .entry-action:hover:enabled { background: var(--md-sys-state-hover); }
+.tool-tabs button[aria-pressed="true"] {
+  background: var(--workbench-glass-selected);
+  box-shadow: var(--workbench-glass-rim);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+}
 .field { display: block; max-width: 580px; margin: 0 0 12px; }
 .field span { display: block; margin-bottom: 4px; font-size: 13px; }
-.field select { width: 100%; padding: 6px 10px; color: inherit; background: var(--md-sys-color-surface); border: 1px solid var(--md-sys-color-outline-variant); border-radius: 4px; }
+.field select { width: 100%; padding: 6px 10px; color: inherit; background: var(--workbench-field); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--workbench-control-radius); }
 .inline { display: flex; gap: 8px; }
 .inline .el-button + .el-button { margin-left: 0; }
 .picker { margin-top: 6px; }
 .checkbox { display: block; margin: 8px 0; }
 .note { max-width: 580px; }
-.repo-entries { margin-top: 12px; max-height: 50vh; overflow: auto; }
+.repo-entries {
+  margin-top: 12px;
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--workbench-frame-radius);
+}
 .repo-entry { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 6px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.repo-entry:last-child { border-bottom: 0; }
+.repo-entry:hover { background: var(--md-sys-state-hover); }
 .repo-entry code, .directory-link { overflow-wrap: anywhere; }
 .directory-link { text-align: left; padding-left: 0; }
 .entry-action { color: var(--md-sys-color-primary); }
 button:disabled { cursor: default; opacity: .6; }
 .result { margin-top: 15px; }
-.output { padding: 12px; margin-bottom: 12px; background: var(--md-sys-color-surface-container); white-space: pre-wrap; overflow-wrap: anywhere; }
+.output { padding: 12px; margin-bottom: 12px; background: var(--md-sys-color-surface-container); border-radius: var(--workbench-frame-radius); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .svn-tools { padding: 12px; } .inline { flex-wrap: wrap; } }
 </style>

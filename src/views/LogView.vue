@@ -292,6 +292,7 @@
             v-for="tab in inspectorTabs"
             :id="'history-tab-' + tab.id"
             :key="tab.id"
+            data-glass-button
             role="tab"
             :aria-selected="inspectorTab === tab.id"
             aria-controls="history-tabpanel"
@@ -304,6 +305,7 @@
           <el-dropdown v-if="selectedLog" trigger="click" @command="revisionCommand"
             ><button
               class="quiet-icon revision-menu"
+              data-glass-button
               :title="$t('common.action')"
               :aria-label="$t('common.action')"
             >
@@ -1734,6 +1736,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   padding: 6px 8px;
+  background: var(--workbench-glass-control);
 }
 .log-filters > .el-input {
   flex: 1;
@@ -1754,6 +1757,13 @@ onUnmounted(() => {
   font-size: var(--app-font-size-xs);
   cursor: pointer;
   list-style: none;
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
+}
+.history-extra-filters[open] > summary {
+  color: var(--md-sys-color-on-primary-container);
+  background: var(--workbench-glass-selected);
 }
 .history-extra-filters > summary::-webkit-details-marker {
   display: none;
@@ -1767,8 +1777,10 @@ onUnmounted(() => {
   gap: 8px;
   width: min(300px, calc(100% - 16px));
   padding: 10px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--workbench-glass-edge);
+  border-radius: var(--workbench-frame-radius);
+  background: var(--workbench-glass-overlay);
+  box-shadow: var(--workbench-glass-rim), var(--workbench-overlay-shadow);
 }
 .log-filters > * {
   min-width: 0;
@@ -1790,6 +1802,7 @@ onUnmounted(() => {
   gap: 10px;
   padding: 5px 8px;
   border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
   font-size: var(--app-font-size-xs);
 }
 .empty-log-result {

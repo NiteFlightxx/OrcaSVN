@@ -250,6 +250,7 @@
               :title="$t('experience.propertyDiff')"
               :aria-label="$t('experience.propertyDiff')"
               :aria-pressed="propertiesOpen"
+              data-glass-button
               @click="propertiesOpen = !propertiesOpen"
             >
               <el-icon><List /></el-icon>
@@ -378,6 +379,7 @@
               size="small"
               :disabled="!canSubmit || pendingFileAction !== null"
               :loading="submitting"
+              :aria-busy="submitting"
               @click="doCommit"
               >{{ $t(needsAdd ? 'experience.addFirst' : 'experience.submit') }}</el-button
             >
@@ -1848,6 +1850,7 @@ const discardTargets = async (targets: string[]) => {
   height: 36px;
   min-height: 36px;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
 }
 .changes-search {
   display: flex;
@@ -1857,9 +1860,9 @@ const discardTargets = async (targets: string[]) => {
   height: 26px;
   gap: 5px;
   padding: 0 7px;
-  border-radius: var(--app-radius);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
 }
 .changes-search:focus-within {
   background: var(--workbench-popover);

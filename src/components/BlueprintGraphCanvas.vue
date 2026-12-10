@@ -174,15 +174,15 @@ function keyPan(event: KeyboardEvent) {
   touch-action: none;
   user-select: none;
   color: #eeeef1;
-  background-color: #1b1c20;
+  background-color: var(--asset-grid-surface);
   background-image:
-    linear-gradient(90deg, #3a3c45 1px, transparent 1px),
-    linear-gradient(#3a3c45 1px, transparent 1px),
-    linear-gradient(90deg, #282a31 1px, transparent 1px),
-    linear-gradient(#282a31 1px, transparent 1px);
+    linear-gradient(90deg, var(--asset-grid-major) 1px, transparent 1px),
+    linear-gradient(var(--asset-grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--asset-grid-minor) 1px, transparent 1px),
+    linear-gradient(var(--asset-grid-minor) 1px, transparent 1px);
 }
 .asset-graph-canvas.dragging { cursor: grabbing; }
-.asset-graph-canvas:focus-visible { outline: 2px solid #81b5e8; outline-offset: -2px; }
+.asset-graph-canvas:focus-visible { outline: 2px solid var(--asset-grid-selection); outline-offset: -2px; }
 .asset-graph-world { position: absolute; width: 1px; height: 1px; transform-origin: 0 0; }
 .asset-graph-wires {
   position: absolute;
@@ -195,9 +195,9 @@ function keyPan(event: KeyboardEvent) {
 }
 .asset-graph-wire { fill: none; stroke-width: 1.65; opacity: .91; }
 .asset-graph-wire.execution { stroke-width: 2.15; }
-.asset-graph-wire.added { stroke: #62d4a4; stroke-width: 2.5; }
-.asset-graph-wire.removed { stroke: #fb8795; stroke-width: 2.5; stroke-dasharray: 6 3; }
-.asset-graph-wire.selected { stroke: #b0d9ff; stroke-width: 3.7; opacity: 1; }
+.asset-graph-wire.added { stroke: var(--asset-diff-added); stroke-width: 2.5; }
+.asset-graph-wire.removed { stroke: var(--asset-diff-removed); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.asset-graph-wire.selected { stroke: var(--asset-grid-selection); stroke-width: 3.7; opacity: 1; }
 g:has(.wire-hit:hover) .asset-graph-wire { stroke-width: 3.4; opacity: 1; }
 .wire-hit { stroke: transparent; stroke-width: 10; fill: none; pointer-events: stroke; cursor: pointer; }
 
@@ -230,11 +230,11 @@ g:has(.wire-hit:hover) .asset-graph-wire { stroke-width: 3.4; opacity: 1; }
 }
 .asset-graph-node.compact { --node-header: #2e3837; --node-ink: #8ec5b7; border-radius: 16px; }
 .asset-graph-node.reroute { --node-body: #31333a; border-radius: 12px; }
-.asset-graph-node.added { --node-diff: #63cea1; }
-.asset-graph-node.removed { --node-diff: #f38a99; }
-.asset-graph-node.modified { --node-diff: #edc073; }
-.asset-graph-node.moved { --node-diff: #aba5e9; }
-.asset-graph-node.selected { outline: 2px solid #b8d7ff; outline-offset: 3px; }
+.asset-graph-node.added { --node-diff: var(--asset-diff-added); }
+.asset-graph-node.removed { --node-diff: var(--asset-diff-removed); }
+.asset-graph-node.modified { --node-diff: var(--asset-diff-modified); }
+.asset-graph-node.moved { --node-diff: var(--asset-diff-moved); }
+.asset-graph-node.selected { outline: 2px solid var(--asset-grid-selection); outline-offset: 3px; }
 .asset-node-title, .asset-graph-pin { border: 0; font-family: inherit; color: inherit; cursor: pointer; }
 .asset-node-title {
   display: flex;
@@ -284,10 +284,10 @@ g:has(.wire-hit:hover) .asset-graph-wire { stroke-width: 3.4; opacity: 1; }
   text-align: left;
 }
 .asset-graph-pin.output { left: auto; right: -5px; flex-direction: row-reverse; text-align: right; }
-.asset-graph-pin.added { background: #68d1a128; }
-.asset-graph-pin.removed { background: #f38a9928; }
-.asset-graph-pin.modified { background: #eac37a2d; }
-.asset-graph-pin:hover, .asset-graph-pin.selected { background: #a8ceff42; }
+.asset-graph-pin.added { background: color-mix(in srgb, var(--asset-diff-added) 16%, transparent); }
+.asset-graph-pin.removed { background: color-mix(in srgb, var(--asset-diff-removed) 16%, transparent); }
+.asset-graph-pin.modified { background: color-mix(in srgb, var(--asset-diff-modified) 16%, transparent); }
+.asset-graph-pin:hover, .asset-graph-pin.selected { background: color-mix(in srgb, var(--asset-grid-selection) 26%, transparent); }
 .pin-dot {
   position: relative;
   flex: 0 0 10px;

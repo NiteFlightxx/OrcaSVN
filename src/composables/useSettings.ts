@@ -1,19 +1,20 @@
 import { reactive, watch } from 'vue'
 import { detectSystemLocale } from '@/i18n'
-import type { BinaryConflictSide } from '@/api/workflows'
+import type { SvnUpdatePolicy } from '@/api/svn'
 
-export type BinaryConflictPolicy = 'off' | BinaryConflictSide
-export type Accent = 'indigo' | 'teal' | 'amber'
+export const appearancePalettes = ['liquid-glass', 'ocean', 'iris', 'forest', 'sand', 'rose'] as const
+export type AppearancePalette = typeof appearancePalettes[number]
 
 export interface AppSettings {
   svnPath: string
   encoding: string
   logLimit: number
   theme: 'light' | 'dark' | 'auto'
-  accent: Accent
+  palette: AppearancePalette
   language: string
   gitignoreEnabled: boolean
-  binaryConflictPolicy: BinaryConflictPolicy
+  updatePolicy: SvnUpdatePolicy
+  conflictRuleWorkspaces: string[]
   hideUnstagedBinaries: boolean
   autoDeleteMissingOnCommit: boolean
   mergeToolPath: string
@@ -27,10 +28,11 @@ const defaults: AppSettings = {
   encoding: 'utf-8',
   logLimit: 50,
   theme: 'auto',
-  accent: 'indigo',
+  palette: 'liquid-glass',
   language: detectSystemLocale(),
   gitignoreEnabled: false,
-  binaryConflictPolicy: 'local',
+  updatePolicy: { recommended: true, mergeSamePathAdds: true, adoptUnversioned: true },
+  conflictRuleWorkspaces: [],
   hideUnstagedBinaries: false,
   autoDeleteMissingOnCommit: false,
   mergeToolPath: '',
@@ -41,27 +43,33 @@ function loadSettings(): AppSettings {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
-      const { binaryConflictPolicy: policy, autoResolveBinaries, ...saved } = JSON.parse(stored)
-      const fallbackPolicy = autoResolveBinaries === false ? 'off' : defaults.binaryConflictPolicy
+      const { palette, updatePolicy, conflictRuleWorkspaces, ...saved } = JSON.parse(stored)
       return {
         ...defaults,
         ...Object.fromEntries(Object.entries(saved).filter(([key]) =>
           Object.prototype.hasOwnProperty.call(defaults, key)
         )),
-        binaryConflictPolicy:
-          policy === 'off' || policy === 'local' || policy === 'incoming' ? policy : fallbackPolicy,
+        updatePolicy: {
+          recommended: updatePolicy?.recommended !== false,
+          mergeSamePathAdds: updatePolicy?.mergeSamePathAdds !== false,
+          adoptUnversioned: updatePolicy?.adoptUnversioned !== false,
+        },
+        conflictRuleWorkspaces: Array.isArray(conflictRuleWorkspaces)
+          ? conflictRuleWorkspaces.filter((path): path is string => typeof path === 'string')
+          : [],
+        palette: appearancePalettes.find(option => option === palette) ?? defaults.palette,
       }
     }
   } catch {
     // ignore parse errors
   }
-  return { ...defaults }
+  return { ...defaults, updatePolicy: { ...defaults.updatePolicy }, conflictRuleWorkspaces: [] }
 }
 
 const settings = reactive<AppSettings>(loadSettings())
 
 watch(
-  () => ({ ...settings }),
+  () => ({ ...settings, updatePolicy: { ...settings.updatePolicy } }),
   (val) => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(val))
   },
@@ -74,7 +82,7 @@ export function useSettings() {
   }
 
   function resetSettings() {
-    Object.assign(settings, defaults)
+    Object.assign(settings, defaults, { updatePolicy: { ...defaults.updatePolicy }, conflictRuleWorkspaces: [] })
   }
 
   return { settings, updateSettings, resetSettings }

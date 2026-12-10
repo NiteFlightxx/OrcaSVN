@@ -367,11 +367,12 @@ pub async fn workspace_blueprint_compare(
     let base_bytes = if new_file {
         None
     } else {
-        let cache = app
-            .path()
-            .app_cache_dir()
-            .map_err(|error| error.to_string())?
-            .join("asset-compare");
+        let storage = app.state::<crate::app_storage::Storage>();
+        let cache = storage.cache.join(if storage.profile.is_some() {
+            "blueprintreview"
+        } else {
+            "asset-compare"
+        });
         fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
         let dir = cache.join(w::id());
         fs::create_dir(&dir).map_err(|error| error.to_string())?;

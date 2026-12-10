@@ -22,9 +22,15 @@
    outside the workspace panels. */
 .el-popper.el-dropdown__popper,
 .el-popper.el-select__popper {
-  border-radius: var(--app-radius-lg);
-  background: var(--workbench-popover);
-  box-shadow: var(--workbench-overlay-shadow);
+  border-radius: var(--workbench-frame-radius);
+  border-color: var(--workbench-glass-edge);
+  background: var(--workbench-glass-overlay);
+  box-shadow: var(--workbench-glass-rim), var(--workbench-overlay-shadow);
+  backdrop-filter: blur(12px);
+}
+:is(.el-dropdown__popper, .el-select__popper).el-popper .el-popper__arrow::before {
+  background: var(--workbench-glass-overlay-base);
+  border-color: var(--workbench-glass-edge);
 }
 .el-dropdown-menu,
 .el-select-dropdown__list {
@@ -50,24 +56,26 @@
   font-size: var(--app-font-size-sm);
 }
 .route-content :is(button, input, select, textarea):focus-visible {
-  outline: 1px solid var(--md-sys-color-primary);
+  outline: 1px solid var(--workbench-ring);
   outline-offset: -1px;
 }
 .el-dialog {
-  --el-dialog-padding-primary: 14px;
+  --el-dialog-padding-primary: 16px;
   display: flex;
   flex-direction: column;
   max-height: 90dvh;
   overflow: hidden;
-  border-radius: var(--app-radius-lg);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--workbench-popover);
-  box-shadow: var(--workbench-overlay-shadow);
+  border-radius: var(--workbench-overlay-radius);
+  border: 1px solid var(--workbench-glass-edge);
+  background: var(--workbench-glass-overlay);
+  box-shadow: var(--workbench-glass-rim), var(--workbench-overlay-shadow);
+  backdrop-filter: blur(16px);
 }
 .el-dialog__header {
   margin: 0;
   padding-bottom: 10px;
   flex-shrink: 0;
+  background: transparent;
 }
 .el-dialog__title {
   font-size: 15px;
@@ -80,6 +88,7 @@
   border-top: 1px solid var(--md-sys-color-outline-variant);
   padding-top: 10px;
   flex-shrink: 0;
+  background: transparent;
 }
 .route-content .conflicts-workbench {
   padding: 8px;
@@ -142,15 +151,6 @@
 }
 
 /* Compact shell: one repository title, one page heading, one action per scope. */
-html .source-shell .brand-logo {
-  width: 21px;
-  height: 21px;
-  object-fit: contain;
-}
-html .source-shell .app-mark {
-  padding: 0 12px;
-  gap: 7px;
-}
 html .source-shell .tab-close,
 html .source-shell .add-repository {
   display: grid;
@@ -158,17 +158,11 @@ html .source-shell .add-repository {
   font-size: 14px;
   padding: 0 8px;
 }
-html .source-shell .repository-toolbar {
-  background: var(--source-toolbar);
-  padding: 0 8px;
-}
 html .source-shell .toolbar-primary {
   justify-content: flex-start;
-  gap: 3px;
-  margin-left: 5px;
+  gap: 7px;
 }
 html .source-shell .tool-button {
-  height: 28px;
   gap: 6px;
 }
 html .source-shell .tool-button .el-icon {
@@ -265,9 +259,9 @@ html .source-shell .status-path {
   max-width: 72px;
   height: 26px;
   padding-inline: 4px;
-  border-radius: var(--app-radius-sm);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
 }
 .route-content .changes-filterbar .changes-status {
   width: 86px;
@@ -369,6 +363,10 @@ html .source-shell .status-path {
 .route-content .workspace-commit-composer .commit-action-row {
   margin-top: 2px;
 }
+.workspace-commit-composer .el-button--primary:not(.is-disabled) {
+  border-radius: var(--app-radius-full);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 2px 5px var(--workbench-glass-shadow);
+}
 .file-context-menu .context-menu-item,
 .file-context-menu .file-menu-submenu > button {
   display: grid;
@@ -446,10 +444,6 @@ html .source-shell .activity-trigger {
   display: flex;
   flex-direction: column;
   padding: 16px 20px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius-lg);
-  background: var(--workbench-popover);
-  box-shadow: var(--workbench-overlay-shadow);
 }
 .preferences-dialog .el-dialog__header {
   padding: 0 32px 12px 0;
@@ -484,6 +478,12 @@ html .source-shell .activity-trigger {
 .preferences-dialog .el-dialog__headerbtn {
   top: 6px;
   right: 10px;
+}
+.preferences-dialog .el-dialog__headerbtn .el-dialog__close {
+  color: var(--md-sys-color-on-surface-variant);
+}
+.preferences-dialog .el-dialog__headerbtn:is(:hover, :focus-visible) .el-dialog__close {
+  color: var(--md-sys-color-primary);
 }
 
 @media (max-width: 700px) {

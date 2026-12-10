@@ -26,17 +26,20 @@ defineProps<{ active: boolean; label: string }>()
   place-items: center;
   overflow: hidden;
   pointer-events: none;
-  background: color-mix(in srgb, var(--md-sys-color-surface) 58%, transparent);
-  backdrop-filter: blur(8px) saturate(115%);
-  -webkit-backdrop-filter: blur(8px) saturate(115%);
+  background: color-mix(in srgb, var(--md-sys-color-surface) 64%, transparent);
+  backdrop-filter: blur(5px) saturate(110%);
 }
 
 .glass-loading-indicator {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: 24px;
+  gap: 8px;
+  min-width: 112px;
+  padding: 12px 16px;
+  border-radius: var(--workbench-overlay-radius);
+  background: var(--workbench-glass-overlay);
+  box-shadow: var(--workbench-glass-rim);
 }
 
 .glass-loading-orbit {

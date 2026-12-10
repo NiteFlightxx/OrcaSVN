@@ -95,9 +95,9 @@ void compare()
   min-height: var(--app-size-control-sm);
   padding: 0 6px;
   color: inherit;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--workbench-glass-control);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--workbench-control-radius);
 }
 .comparison {
   height: 58vh;

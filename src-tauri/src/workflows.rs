@@ -204,7 +204,7 @@ pub fn acquire_key(key: String) -> Result<Writer> {
     Ok(Writer(key))
 }
 pub fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf> {
-    app.path().app_local_data_dir().map_err(|e| e.to_string())
+    Ok(app.state::<crate::app_storage::Storage>().data.clone())
 }
 pub fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
     use std::io::Write;

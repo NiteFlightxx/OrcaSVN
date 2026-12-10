@@ -1,8 +1,4 @@
-use crate::{
-    asset_stash as stash,
-    binary_conflicts::{resolve_batch, ResolutionSide},
-    workflows as w,
-};
+use crate::{asset_stash as stash, binary_conflicts::resolve_batch, workflows as w};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -38,9 +34,10 @@ fn application_scoped_update_and_sparse_checkout_respect_targets() {
     let nested = Path::new(&observer).join("Nested");
     f.svn(None, &["checkout", &url, nested.to_str().unwrap()]);
     runtime().block_on(async {
-        let result = crate::svn_update_selection(observer.clone(), vec![named.into()], url.clone())
-            .await
-            .unwrap();
+        let result =
+            crate::svn_update_selection(observer.clone(), vec![named.into()], url.clone(), None)
+                .await
+                .unwrap();
         assert!(result.success);
         assert_eq!(
             fs::read_to_string(Path::new(&observer).join(named)).unwrap(),
@@ -50,11 +47,14 @@ fn application_scoped_update_and_sparse_checkout_respect_targets() {
             fs::read_to_string(Path::new(&observer).join("text.txt")).unwrap(),
             "base\n"
         );
-        assert!(
-            crate::svn_update_selection(observer.clone(), vec!["Nested".into()], url.clone())
-                .await
-                .is_err()
-        );
+        assert!(crate::svn_update_selection(
+            observer.clone(),
+            vec!["Nested".into()],
+            url.clone(),
+            None
+        )
+        .await
+        .is_err());
         let sparse = f.temp.join("sparse-checkout");
         crate::svn::checkout(&url, sparse.to_str().unwrap(), None, Some("empty"), true)
             .await
@@ -489,10 +489,23 @@ fn automatic_binaries_resolution_keeps_bytes_and_skips_text_and_assets() {
                 )
             })
             .collect();
+        let files: Vec<_> = conflicts.iter().map(|conflict| conflict.path.clone()).collect();
+        let working = Path::new(&observer).canonicalize().unwrap();
+        let profile = f.temp.join("binary-profile");
+        let legacy = working.join(".forksvn-conflicts");
+        fs::write(&legacy, "local **/Binaries/**\n").unwrap();
+        let no_rules = resolve_batch(&data, &profile, &observer, &files, &url).await.unwrap();
+        assert!(no_rules.resolved.is_empty());
+        assert!(no_rules.status.is_none());
+        assert!(!data.exists());
+        let rule = crate::conflict_rules::prepare_file(&profile, &working).unwrap();
+        assert!(rule.starts_with(&profile));
+        assert_eq!(fs::read(&rule).unwrap(), fs::read(&legacy).unwrap());
+        fs::write(&legacy, "manual **\n").unwrap();
+        assert_eq!(crate::conflict_rules::prepare_file(&profile, &working).unwrap(), rule);
         crate::svn::capture_commands(&observer);
         let started = std::time::Instant::now();
-        let files: Vec<_> = conflicts.iter().map(|conflict| conflict.path.clone()).collect();
-        let result = resolve_batch(&data, &observer, &files, &url, ResolutionSide::Local)
+        let result = resolve_batch(&data, &profile, &observer, &files, &url)
             .await
             .unwrap();
         assert!(result.failures.is_empty(), "{result:?}");
@@ -514,8 +527,8 @@ fn automatic_binaries_resolution_keeps_bytes_and_skips_text_and_assets() {
         assert_eq!(counts.get("status"), Some(&2));
         assert_eq!(counts.get("resolve"), Some(&1));
         assert!(commands.len() <= 20, "{counts:?}");
-        assert_eq!(resolved.len(), 5, "{resolved:?}");
-        for file in &binaries {
+        assert_eq!(resolved.len(), 3, "{resolved:?}");
+        for file in &binaries[..3] {
             assert!(resolved.contains(&file.to_string()));
         }
         for (file, bytes) in before {
@@ -534,15 +547,27 @@ fn automatic_binaries_resolution_keeps_bytes_and_skips_text_and_assets() {
                 .await
                 .unwrap()
                 .len(),
-            3
+            5
         );
-        assert!(resolve_batch(&data, &observer, &[binaries[0].into()], &url, ResolutionSide::Local)
+        fs::write(
+            rule,
+            "# custom binary scope\nincoming **/*.uasset\nincoming Binaries/**\nmanual Binaries/Tree.bin\n",
+        ).unwrap();
+        let result = resolve_batch(&data, &profile, &observer, &files, &url)
+            .await.unwrap();
+        assert_eq!(result.resolved, ["asset.uasset"]);
+        assert!(result.failures.is_empty(), "{result:?}");
+        assert_eq!(fs::read(working.join("asset.uasset")).unwrap(), [0, 7, 8]);
+        let remaining = w::repository_conflicts(observer.clone()).await.unwrap();
+        assert!(remaining.iter().any(|item| item.path == "Binaries/Property.bin" && item.kind == "property"));
+        assert!(remaining.iter().any(|item| item.path == "Binaries/Tree.bin" && item.kind == "tree"));
+        assert!(resolve_batch(&data, &profile, &observer, &[binaries[0].into()], &url)
             .await.unwrap().status.is_none());
         assert!(resolve_batch(
-            &data, &observer, &[binaries[0].into()], "file:///wrong/dev", ResolutionSide::Local,
+            &data, &profile, &observer, &[binaries[0].into()], "file:///wrong/dev",
         ).await.is_err());
         let outside = resolve_batch(
-            &data, &observer, &["../escape.dll".into()], &url, ResolutionSide::Local,
+            &data, &profile, &observer, &["../escape.dll".into()], &url,
         ).await.unwrap();
         assert!(outside.failures.contains_key("../escape.dll"));
         assert!(outside.status.is_none());
@@ -607,9 +632,14 @@ fn automatic_modules_resolution_restores_valid_local_manifests_and_keeps_working
 
     runtime().block_on(async {
         let data = f.temp.join("modules-data");
+        let profile = f.temp.join("modules-profile");
+        let rule = crate::conflict_rules::prepare_file(&profile, &working.canonicalize().unwrap())
+            .unwrap();
+        fs::write(rule, "local **/Binaries/**\n").unwrap();
+        assert!(!working.join(".forksvn-conflicts").exists());
         let files = files.map(String::from);
         crate::svn::capture_commands(&observer);
-        let result = resolve_batch(&data, &observer, &files, &url, ResolutionSide::Local)
+        let result = resolve_batch(&data, &profile, &observer, &files, &url)
             .await
             .unwrap();
         let commands = crate::svn::take_commands(&observer);
@@ -708,8 +738,12 @@ fn automatic_incoming_resolution_uses_conflict_versions_and_preserves_unsafe_con
 
     runtime().block_on(async {
         let data = f.temp.join("incoming-policy-data");
+        let profile = f.temp.join("incoming-profile");
+        let rule = crate::conflict_rules::prepare_file(&profile, &observer.canonicalize().unwrap())
+            .unwrap();
+        fs::write(rule, "incoming **/Binaries/**\n").unwrap();
         let candidates = files.map(|(file, _, _, _)| file.to_owned());
-        let result = resolve_batch(&data, path, &candidates, &url, ResolutionSide::Incoming)
+        let result = resolve_batch(&data, &profile, path, &candidates, &url)
             .await
             .unwrap();
         assert_eq!(result.resolved, [binary, module]);
@@ -774,15 +808,21 @@ fn automatic_binaries_resolution_maps_subworkspace_paths_and_respects_writer_loc
             .into_owned();
         let url = format!("{}/dev/Plugins/P/Binaries", f.url);
         let data = f.temp.join("binary-subworkspace-data");
+        let profile = f.temp.join("subworkspace-profile");
+        let working = Path::new(&path).canonicalize().unwrap();
+        let rule = crate::conflict_rules::prepare_file(&profile, &working).unwrap();
+        fs::write(rule, "local Win64/**\n").unwrap();
+        let parent = Path::new(&observer).canonicalize().unwrap();
+        assert!(crate::conflict_rules::load(&profile, &parent)
+            .unwrap()
+            .is_empty());
         let guard = w::acquire(&observer).await.unwrap();
         let files = ["Win64/Local.dll".into()];
-        assert!(
-            resolve_batch(&data, &path, &files, &url, ResolutionSide::Local)
-                .await
-                .is_err()
-        );
+        assert!(resolve_batch(&data, &profile, &path, &files, &url)
+            .await
+            .is_err());
         drop(guard);
-        let result = resolve_batch(&data, &path, &files, &url, ResolutionSide::Local)
+        let result = resolve_batch(&data, &profile, &path, &files, &url)
             .await
             .unwrap();
         assert!(result.failures.is_empty(), "{result:?}");
@@ -4126,7 +4166,7 @@ fn native_update_returns_before_status_inventory_and_preserves_local_asset_edits
     let runtime = tokio::runtime::Runtime::new().unwrap();
     crate::svn::capture_commands(&f.dev);
     let result = runtime
-        .block_on(crate::svn_update(f.dev.clone(), None, None))
+        .block_on(crate::svn_update(f.dev.clone(), None, None, None))
         .unwrap();
     let commands = crate::svn::take_commands(&f.dev);
     assert!(result.success && result.conflicts.is_empty(), "{result:?}");
@@ -4171,7 +4211,7 @@ fn native_update_reports_text_and_binary_conflicts_without_a_foreground_status_s
     let runtime = tokio::runtime::Runtime::new().unwrap();
     crate::svn::capture_commands(&f.dev);
     let result = runtime
-        .block_on(crate::svn_update(f.dev.clone(), None, None))
+        .block_on(crate::svn_update(f.dev.clone(), None, None, None))
         .unwrap();
     let commands = crate::svn::take_commands(&f.dev);
     assert!(result.success, "{result:?}");
@@ -4212,7 +4252,9 @@ fn benchmark_native_update_completion() {
             direct.push(start.elapsed().as_secs_f64() * 1000.);
             let start = Instant::now();
             runtime.block_on(async {
-                crate::svn_update(f.dev.clone(), None, None).await.unwrap();
+                crate::svn_update(f.dev.clone(), None, None, None)
+                    .await
+                    .unwrap();
                 let info_path = f.dev.clone();
                 let metadata = tokio::spawn(async move { crate::svn::info(&info_path).await });
                 let revision_path = f.dev.clone();
@@ -4225,7 +4267,7 @@ fn benchmark_native_update_completion() {
             old.push(start.elapsed().as_secs_f64() * 1000.);
             let start = Instant::now();
             runtime
-                .block_on(crate::svn_update(f.dev.clone(), None, None))
+                .block_on(crate::svn_update(f.dev.clone(), None, None, None))
                 .unwrap();
             new.push(start.elapsed().as_secs_f64() * 1000.);
             let start = Instant::now();
@@ -4264,7 +4306,7 @@ fn native_update_failure_invalidates_cached_status_without_a_foreground_scan() {
         .open(f.root().join("text.txt"))
         .unwrap();
     crate::svn::capture_commands(&f.dev);
-    let result = runtime.block_on(crate::svn_update(f.dev.clone(), None, None));
+    let result = runtime.block_on(crate::svn_update(f.dev.clone(), None, None, None));
     let commands = crate::svn::take_commands(&f.dev);
     assert!(result.is_err(), "{result:?}");
     assert!(!commands.iter().any(|a| a[0] == "status"));
@@ -4374,7 +4416,8 @@ fn history_menu_copy_checkout_and_revision_guards_use_only_synthetic_repositorie
         .block_on(crate::svn_update(
             f.dev.clone(),
             Some(revision),
-            Some(format!("{}/publish", f.url))
+            Some(format!("{}/publish", f.url)),
+            None,
         ))
         .is_err());
 }

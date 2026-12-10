@@ -262,6 +262,8 @@ header strong {
   min-width: 0;
   padding: 10px;
   border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--workbench-frame-radius);
+  background: var(--md-sys-color-surface-container-low);
 }
 .versions p {
   overflow-wrap: anywhere;

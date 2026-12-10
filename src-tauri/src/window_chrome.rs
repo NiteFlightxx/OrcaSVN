@@ -1,36 +1,58 @@
 use serde::Deserialize;
 
 #[cfg(windows)]
+pub(crate) fn set_app_user_model_id(identifier: &str) -> Result<(), String> {
+    use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+
+    // The NSIS shortcuts use the same Tauri identifier. Keep that identity
+    // stable when the executable filename changes.
+    let identifier: Vec<u16> = identifier
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let result = unsafe { SetCurrentProcessExplicitAppUserModelID(identifier.as_ptr()) };
+    if result < 0 {
+        return Err(format!("HRESULT {result:#010x}"));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
 pub(crate) fn set_taskbar_icon(window: &tauri::WebviewWindow) -> Result<(), String> {
     use windows_sys::Win32::{
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::{
-            LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED, WM_SETICON,
+            GetSystemMetrics, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON,
+            LR_SHARED, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, WM_SETICON,
         },
     };
 
     // tauri-build embeds the configured bundle ICO under resource ID 32512.
     const BUNDLE_ICON_ID: u16 = 32512;
     let hwnd = window.hwnd().map_err(|error| error.to_string())?.0;
-    // Setup runs on the window thread. Windows owns the shared icon for the
-    // lifetime of the module. Tao already supplies the small caption icon.
+    // Windows owns the shared icons for the lifetime of the module.
     unsafe {
         let module = GetModuleHandleW(std::ptr::null());
         if module.is_null() {
             return Err(std::io::Error::last_os_error().to_string());
         }
-        let icon = LoadImageW(
-            module,
-            usize::from(BUNDLE_ICON_ID) as *const u16,
-            IMAGE_ICON,
-            0,
-            0,
-            LR_DEFAULTSIZE | LR_SHARED,
-        );
-        if icon.is_null() {
-            return Err(std::io::Error::last_os_error().to_string());
+        for (kind, width, height) in [
+            (ICON_BIG, SM_CXICON, SM_CYICON),
+            (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
+        ] {
+            let icon = LoadImageW(
+                module,
+                usize::from(BUNDLE_ICON_ID) as *const u16,
+                IMAGE_ICON,
+                GetSystemMetrics(width),
+                GetSystemMetrics(height),
+                LR_SHARED,
+            );
+            if icon.is_null() {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            SendMessageW(hwnd, WM_SETICON, kind as usize, icon as isize);
         }
-        SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, icon as isize);
     }
     Ok(())
 }

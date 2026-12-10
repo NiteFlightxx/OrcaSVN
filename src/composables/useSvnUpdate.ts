@@ -5,6 +5,7 @@ import { svnUpdate, svnUpdateSelection } from '@/api/svn'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useWorkflowStore } from '@/stores/workflows'
 import { useWorkspace } from '@/composables/useWorkspace'
+import { useSettings } from '@/composables/useSettings'
 
 // Shared across the toolbar and legacy update view, including when hidden.
 export const svnUpdateFeedback = reactive({
@@ -30,6 +31,7 @@ let updateGeneration = 0
 export function useSvnUpdate() {
   const workspace = useWorkspaceStore()
   const workflow = useWorkflowStore()
+  const { settings } = useSettings()
   const { refreshStatusAfterUpdate } = useWorkspace()
   const { t } = useI18n()
   const updating = computed(() => svnUpdateFeedback.running)
@@ -67,6 +69,7 @@ export function useSvnUpdate() {
     if (!path || workspace.isLoading || workflow.busy || updating.value) return
     if (targets.length && (!url || workspace.statusIsStale)) return
     const paths = [...new Set(targets)]
+    const policy = settings.updatePolicy
     const generation = ++updateGeneration
     const isCurrent = () =>
       workspace.currentPath === path && (!url || workspace.svnInfo?.url === url)
@@ -112,8 +115,8 @@ export function useSvnUpdate() {
         async () => {
           try {
             return paths.length
-              ? await svnUpdateSelection(path, paths, url)
-              : await svnUpdate(path, revision, revision === undefined ? undefined : url)
+              ? await svnUpdateSelection(path, paths, url, policy)
+              : await svnUpdate(path, revision, revision === undefined ? undefined : url, policy)
           } finally {
             // Do not make a successful SVN command wait for full working-copy
             // verification. The existing list remains visible but marked stale.

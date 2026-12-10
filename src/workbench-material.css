@@ -1,0 +1,256 @@
+/* Shared material for the Vue workbench and Element Plus. Dense content uses solid surfaces. */
+html:root {
+  accent-color: var(--md-sys-color-primary);
+  --el-color-success: var(--md-sys-color-success);
+  --el-color-warning: var(--md-sys-color-warning);
+  --el-color-info: var(--md-sys-color-info);
+  --el-color-danger: var(--md-sys-color-error);
+  --el-fill-color: var(--md-sys-color-surface-container);
+  --el-fill-color-dark: var(--md-sys-color-surface-container-high);
+  --el-fill-color-darker: var(--md-sys-color-surface-container-highest);
+  --el-mask-color: var(--workbench-scrim);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--workbench-brand) 25%, transparent);
+}
+
+html .el-button:not(.is-link, .is-text) {
+  border-radius: var(--app-radius-full);
+}
+
+html .el-button--default:not(:disabled, .is-disabled, .is-link, .is-text, .is-plain) {
+  color: var(--md-sys-color-on-surface);
+  border-color: var(--workbench-glass-edge);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
+}
+html .el-button--default:not(:disabled, .is-disabled, .is-link, .is-text, .is-plain):is(:hover, :focus-visible) {
+  color: var(--md-sys-color-on-primary-container);
+  background: var(--workbench-glass-selected);
+}
+html .el-button--primary:not(:disabled, .is-disabled, .is-link, .is-text, .is-plain) {
+  color: var(--md-sys-color-on-primary);
+  border-color: var(--md-sys-color-primary);
+  background: var(--workbench-glass-primary);
+  box-shadow: var(--workbench-glass-rim);
+}
+html .el-button--primary:not(:disabled, .is-disabled, .is-link, .is-text, .is-plain):hover {
+  background: var(--md-sys-color-primary-hover);
+}
+
+button:is(.el-button, [data-glass-button]) {
+  position: relative;
+  isolation: isolate;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 160ms ease;
+}
+button:is(.el-button--primary, .el-button--danger, .tool-button-update):not(.is-link, .is-text, .is-plain) {
+  --glass-press-highlight: rgb(255 255 255 / .055);
+}
+button:is(.el-button, [data-glass-button])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(ellipse 80% 115% at var(--glass-light-x, 50%) var(--glass-light-y, 50%),
+    var(--glass-press-highlight, var(--workbench-glass-highlight)), transparent 80%);
+  opacity: 0;
+  scale: 1;
+  transform-origin: var(--glass-light-x, 50%) var(--glass-light-y, 50%);
+  transition: opacity 160ms ease, scale 250ms cubic-bezier(.18, .85, .32, 1.2);
+}
+@media (hover: hover) {
+  button:is(.el-button, [data-glass-button]):not(:disabled, .is-disabled, .is-loading, [aria-disabled="true"], [aria-busy="true"]):hover::after {
+    opacity: .24;
+  }
+}
+button:is(.el-button, [data-glass-button]):not(:disabled, .is-disabled, .is-loading, [aria-disabled="true"], [aria-busy="true"]):active::after {
+  opacity: .38;
+  scale: .86 .92;
+  transition-duration: 85ms;
+}
+html button:is(.el-button, [data-glass-button]):focus-visible {
+  outline: 2px solid var(--workbench-ring);
+  outline-offset: -2px;
+}
+[data-glass-button]:not(:disabled):is([aria-pressed="true"], [aria-expanded="true"], [aria-selected="true"]) {
+  color: var(--md-sys-color-on-primary-container);
+  background: var(--workbench-glass-selected);
+  box-shadow: var(--workbench-glass-rim);
+}
+button:is(.el-button.is-loading, [data-glass-button][aria-busy="true"]) {
+  cursor: progress;
+  opacity: 1;
+  color: var(--md-sys-color-on-primary-container);
+  background: var(--workbench-glass-selected);
+  box-shadow: var(--workbench-glass-rim);
+}
+button.el-button.is-loading::before {
+  background: transparent;
+}
+[data-glass-button][data-result="completed"] {
+  color: var(--app-color-status-added-text);
+  background: var(--app-color-status-added-bg);
+  box-shadow: var(--workbench-glass-rim);
+}
+[data-glass-button][data-result="conflicts"] {
+  color: var(--app-color-status-modified-text);
+  background: var(--app-color-status-modified-bg);
+}
+[data-glass-button][data-result="failed"] {
+  color: var(--app-color-status-error-text);
+  background: var(--app-color-status-error-bg);
+}
+[data-glass-button] > .glass-menu-chevron {
+  transition: rotate 190ms cubic-bezier(.2, .8, .3, 1.2);
+}
+[data-glass-button][aria-expanded="true"] > .glass-menu-chevron {
+  rotate: 180deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  button:is(.el-button, [data-glass-button])::after {
+    scale: 1 !important;
+    transition: none !important;
+  }
+}
+
+html :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-field);
+  box-shadow: var(--workbench-stroke);
+}
+html :is(.el-input__wrapper, .el-select__wrapper):not(.is-disabled):hover,
+html .el-textarea__inner:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+}
+html :is(.el-input__wrapper.is-focus, .el-select__wrapper.is-focused, .el-select__wrapper.is-focus),
+html .el-textarea__inner:focus {
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: var(--workbench-focus);
+}
+html :is(.el-input.is-disabled .el-input__wrapper, .el-select__wrapper.is-disabled, .el-textarea.is-disabled .el-textarea__inner) {
+  background: var(--md-sys-color-surface-container);
+  box-shadow: var(--workbench-stroke);
+}
+html :is(.el-input-group__append, .el-input-group__prepend) {
+  background: var(--workbench-glass-control);
+  color: var(--md-sys-color-on-surface);
+}
+html :is(.el-form-item.is-error .el-input__wrapper, .el-form-item.is-error .el-select__wrapper, .el-form-item.is-error .el-textarea__inner) {
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-error);
+}
+
+html .el-switch {
+  --el-switch-off-color: var(--workbench-glass-track);
+}
+html .el-switch__core {
+  border-color: var(--workbench-glass-edge);
+}
+html .el-switch__core .el-switch__action {
+  background: var(--workbench-control-thumb);
+  box-shadow: 0 1px 3px var(--workbench-glass-shadow);
+}
+html .el-switch.is-checked .el-switch__action {
+  background: var(--md-sys-color-on-primary);
+}
+html :is(.el-checkbox, .el-radio) {
+  --el-checkbox-input-border: 1px solid var(--md-sys-color-outline);
+  --el-radio-input-border: 1px solid var(--md-sys-color-outline);
+}
+html :is(.el-checkbox__inner, .el-radio__inner) {
+  background-color: var(--workbench-field);
+}
+html .el-checkbox__input.is-checked .el-checkbox__inner::after {
+  border-color: var(--md-sys-color-on-primary);
+}
+html .el-radio__input.is-checked .el-radio__inner::after {
+  background: var(--md-sys-color-on-primary);
+}
+
+html :is(.el-message-box, .el-message, .el-popper.is-dark[role='tooltip']) {
+  border: 1px solid var(--workbench-glass-edge);
+  background: var(--workbench-glass-overlay);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--workbench-glass-rim), var(--workbench-overlay-shadow);
+  backdrop-filter: blur(14px);
+}
+html .el-message-box {
+  border-radius: var(--workbench-overlay-radius);
+}
+html .el-message {
+  border-radius: var(--app-radius-full);
+}
+html .el-popper.is-dark[role='tooltip'] {
+  border-radius: var(--workbench-control-radius);
+}
+html .el-popper.is-dark[role='tooltip'] .el-popper__arrow::before {
+  background: var(--workbench-glass-overlay-base);
+  border-color: var(--workbench-glass-edge);
+}
+
+html :is(.el-alert--success, .el-message--success, .el-tag--success) {
+  --workbench-status-ink: var(--app-color-status-added-text);
+  --workbench-status-fill: var(--app-color-status-added-bg);
+}
+html :is(.el-alert--warning, .el-message--warning, .el-tag--warning) {
+  --workbench-status-ink: var(--app-color-status-modified-text);
+  --workbench-status-fill: var(--app-color-status-modified-bg);
+}
+html :is(.el-alert--error, .el-message--error, .el-tag--danger) {
+  --workbench-status-ink: var(--app-color-status-error-text);
+  --workbench-status-fill: var(--app-color-status-error-bg);
+}
+html .el-tag--primary {
+  --workbench-status-ink: var(--md-sys-color-on-primary-container);
+  --workbench-status-fill: var(--md-sys-color-primary-container);
+}
+html .el-alert.is-light,
+html .el-tag {
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-status-fill, var(--md-sys-color-surface-container));
+  color: var(--workbench-status-ink, var(--md-sys-color-on-surface-variant));
+  border-color: color-mix(in srgb, currentColor 22%, transparent);
+}
+html .el-alert.is-light .el-alert__description {
+  color: inherit;
+}
+html .el-message .el-message__icon {
+  color: var(--workbench-status-ink, var(--md-sys-color-primary));
+}
+html .el-message .el-message__content {
+  color: var(--workbench-status-ink, var(--md-sys-color-on-surface));
+}
+.operation-progress progress::-webkit-progress-bar {
+  background: var(--workbench-glass-track);
+  border-radius: var(--app-radius-full);
+  box-shadow: var(--workbench-stroke);
+}
+.operation-progress progress::-webkit-progress-value {
+  background: var(--workbench-glass-primary);
+  border-radius: var(--app-radius-full);
+}
+
+.route-content :is(.checkout-card, .update-card, .commit-card, .diff-card, .blame-card) > .el-card__header {
+  background: var(--workbench-glass-control);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+.route-content :is(.stash-toolbar, .commit-toolbar, .diff-options) {
+  background: var(--md-sys-color-surface-container-low);
+}
+html .el-radio-button:not(.is-active) .el-radio-button__inner {
+  background: var(--workbench-glass-control);
+}
+html .el-radio-button.is-active .el-radio-button__inner {
+  background: var(--workbench-glass-selected);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+@media (forced-colors: active) {
+  html :is(.el-dialog, .el-message-box, .el-message, .el-popper, .file-menu-flyout) {
+    backdrop-filter: none;
+  }
+  button:is(.el-button, [data-glass-button])::after { display: none; }
+  html button:is(.el-button, [data-glass-button]):focus-visible { outline-color: Highlight; }
+}

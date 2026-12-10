@@ -17,7 +17,7 @@ function harness() {
     flow.busy=true;flow.commandOutput=''
     try{return await operation()}finally{flow.busy=false}
   }})
-  const mocks={vue,'vue-i18n':{useI18n:()=>({t:key=>key})},'element-plus/es/components/message/index':{ElMessage:{success:()=>calls.push(['success']),warning:()=>calls.push(['warning'])}},'@/api/svn':{svnUpdate:(...args)=>{calls.push(['update',...args]);return update.promise}},'@/stores/workspace':{useWorkspaceStore:()=>workspace},'@/stores/workflows':{useWorkflowStore:()=>flow},'@/composables/useWorkspace':{useWorkspace:()=>({refreshStatusAfterUpdate:(...args)=>{calls.push(['refresh',...args]);return verification.promise}})}}
+  const mocks={vue,'vue-i18n':{useI18n:()=>({t:key=>key})},'element-plus/es/components/message/index':{ElMessage:{success:()=>calls.push(['success']),warning:()=>calls.push(['warning'])}},'@/api/svn':{svnUpdate:(...args)=>{calls.push(['update',...args]);return update.promise}},'@/stores/workspace':{useWorkspaceStore:()=>workspace},'@/stores/workflows':{useWorkflowStore:()=>flow},'@/composables/useSettings':{useSettings:()=>({settings:{}})},'@/composables/useWorkspace':{useWorkspace:()=>({refreshStatusAfterUpdate:(...args)=>{calls.push(['refresh',...args]);return verification.promise}})}}
   const context={exports:{},require:name=>{assert.ok(name in mocks,name);return mocks[name]}}
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/composables/useSvnUpdate.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context)
   return {...context.exports.useSvnUpdate(),feedback:context.exports.svnUpdateFeedback,makeUpdate:context.exports.useSvnUpdate,flow,workspace,update,verification,calls}

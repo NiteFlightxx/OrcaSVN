@@ -2,7 +2,6 @@
 //! The result targets the working file. Marking the conflict resolved is separate.
 use crate::{file_actions, workflows as w};
 use std::{collections::HashMap, fs, path::Path};
-use tauri::Manager;
 
 fn expand_arguments(args: &[String], files: &HashMap<&str, String>) -> w::Result<Vec<String>> {
     if args.len() > 64 {
@@ -102,10 +101,7 @@ pub async fn workspace_external_merge(
     {
         return Err("Select a native .exe tool, not a shell script".into());
     }
-    let directory = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
+    let directory = crate::app_storage::cache_dir(&app)?
         .join("external-tools")
         .join(w::id());
     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;

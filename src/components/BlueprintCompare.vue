@@ -260,12 +260,13 @@ async function closeExpanded() {
   max-height: none;
   padding: 8px;
   overflow: hidden;
-  background: var(--md-sys-color-surface);
+  background: var(--workbench-glass-chrome);
   color: var(--md-sys-color-on-surface);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius);
+  border-radius: var(--workbench-overlay-radius);
+  box-shadow: var(--workbench-frame-shadow);
 }
-.asset-compare-dialog::backdrop { background: #080d1baf; }
+.asset-compare-dialog::backdrop { background: var(--workbench-scrim); }
 .asset-compare.expanded { height: 100%; }
 .asset-compare-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .asset-compare-toolbar .el-button + .el-button { margin-left: 0; }
@@ -275,9 +276,9 @@ async function closeExpanded() {
   min-height: var(--app-size-control-sm);
   padding: 0 8px;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--workbench-control-radius);
   color: inherit;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--workbench-glass-control);
 }
 .asset-compare-panes, .asset-compare-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .asset-compare-panes { flex: 1; min-height: 0; }
@@ -289,7 +290,7 @@ async function closeExpanded() {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--workbench-frame-radius);
 }
 .asset-compare-pane header {
   display: flex;
@@ -297,7 +298,7 @@ async function closeExpanded() {
   gap: 5px;
   padding: 5px 8px;
   color: var(--md-sys-color-on-surface-variant);
-  background: var(--md-sys-color-surface-container);
+  background: var(--md-sys-color-surface-container-low);
   font-size: 11px;
 }
 .asset-graph-meta {

@@ -6,12 +6,14 @@
         <option value="split">{{ $t('experience.sideBySide') }}</option>
       </select>
       <button
+        data-glass-button
         :title="$t('experience.previousChange')"
         @click="jumpChange(-1)"
         :aria-label="$t('experience.previousChange')"
       >
         <el-icon><ArrowUp /></el-icon></button
       ><button
+        data-glass-button
         :title="$t('experience.nextChange')"
         @click="jumpChange(1)"
         :aria-label="$t('experience.nextChange')"
@@ -35,6 +37,7 @@
       <span v-if="noMatch" class="search-status" role="status">{{ $t('diff.noMatch') }}</span>
       <button
         type="button"
+        data-glass-button
         :disabled="!query || indexing"
         :title="$t('diff.previousMatch')"
         :aria-label="$t('diff.previousMatch')"
@@ -44,6 +47,7 @@
       </button>
       <button
         type="button"
+        data-glass-button
         :disabled="!query || indexing"
         :title="$t('diff.nextMatch')"
         :aria-label="$t('diff.nextMatch')"
@@ -53,6 +57,7 @@
       </button>
       <button
         type="button"
+        data-glass-button
         :disabled="!text || copying"
         :title="$t('diff.copyAll')"
         :aria-label="$t('diff.copyAll')"
@@ -353,9 +358,9 @@ onBeforeUnmount(() => {
   border: 0;
   height: 28px;
   padding-inline: 5px;
-  border-radius: var(--app-radius-sm);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
   color: inherit;
   font-size: var(--app-font-size-xs);
 }
@@ -403,7 +408,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 5px 8px;
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
-  background: var(--workbench-popover);
+  background: var(--md-sys-color-surface-container-low);
 }
 .diff-search-field {
   display: flex;
@@ -413,9 +418,9 @@ onBeforeUnmount(() => {
   min-width: 60px;
   height: 28px;
   padding: 0 7px;
-  border-radius: var(--app-radius);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
 }
 .diff-search-field .el-icon {
   flex-shrink: 0;

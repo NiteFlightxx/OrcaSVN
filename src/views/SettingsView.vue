@@ -4,6 +4,7 @@
       <button
         v-for="(tab, index) in preferenceTabs"
         :key="tab.name"
+        data-glass-button
         :id="`${preferenceId}-preference-${tab.name}`"
         role="tab"
         :aria-selected="activeTab === tab.name"
@@ -77,13 +78,16 @@
               </el-radio>
             </el-radio-group>
           </el-form-item>
-          <el-form-item :label="$t('settings.accent')" class="form-item">
-            <el-radio-group v-model="settings.accent" class="theme-group">
-              <el-radio v-for="accent in accents" :key="accent" :value="accent" class="theme-radio">
-                <span class="theme-option">
-                  <i class="accent-swatch" :data-swatch="accent" aria-hidden="true" />
-                  {{ $t('settings.accent_' + accent) }}
+          <el-form-item :label="$t('settings.palette')" class="form-item">
+            <el-radio-group v-model="settings.palette" class="palette-group">
+              <el-radio v-for="palette in appearancePalettes" :key="palette" :value="palette" class="palette-radio">
+                <span class="palette-preview" :data-palette="palette" aria-hidden="true">
+                  <span class="palette-preview-panel">
+                    <span class="palette-preview-selection"></span>
+                    <span class="palette-preview-action"></span>
+                  </span>
                 </span>
+                <span>{{ $t('settings.palettes.' + palette) }}</span>
               </el-radio>
             </el-radio-group>
           </el-form-item>
@@ -126,20 +130,23 @@
             <span class="form-item-hint">{{ $t('settings.gitignoreHint') }}</span>
           </el-form-item>
 
-          <el-form-item :label="$t('settings.autoResolveBinaries')" class="form-item">
-            <el-select
-              v-model="settings.binaryConflictPolicy"
-              class="settings-control"
-              popper-class="settings-select-dropdown"
-            >
-              <el-option
-                v-for="policy in binaryConflictPolicies"
-                :key="policy"
-                :label="$t('settings.binaryConflictPolicy_' + policy)"
-                :value="policy"
-              />
-            </el-select>
-            <span class="form-item-hint">{{ $t('settings.autoResolveBinariesHint') }}</span>
+          <el-form-item :label="$t('settings.updateConflictRules')" class="form-item">
+            <div class="update-conflict-options">
+              <el-checkbox v-model="settings.updatePolicy.recommended">{{ $t('settings.updateRecommended') }}</el-checkbox>
+              <el-checkbox v-model="settings.updatePolicy.mergeSamePathAdds">{{ $t('settings.updateMergeAdds') }}</el-checkbox>
+              <el-checkbox v-model="settings.updatePolicy.adoptUnversioned">{{ $t('settings.updateAdoptUnversioned') }}</el-checkbox>
+            </div>
+            <span class="form-item-hint">{{ $t('settings.updateConflictRulesHint') }}</span>
+          </el-form-item>
+
+          <el-form-item :label="$t('settings.ruleFile')" class="form-item">
+            <div class="rule-file-controls">
+              <el-switch v-model="useWorkspaceConflictRules" :disabled="!workspaceStore.currentPath"
+                :aria-label="$t('settings.ruleFile')" />
+              <el-button :disabled="!workspaceStore.currentPath || creatingRuleFile"
+                @click="showConflictRuleFile">{{ $t('settings.openRuleFile') }}</el-button>
+            </div>
+            <span class="form-item-hint">{{ $t('settings.ruleFileHint') }}</span>
           </el-form-item>
 
           <el-form-item :label="$t('settings.hideUnstagedBinaries')" class="form-item">
@@ -154,45 +161,26 @@
         </el-form>
         <ToolSettings v-else-if="tab.name === 'tools'" />
         <div v-else class="about-section">
-          <div class="about-content">
-            <div class="about-logo">
-              <img class="logo-mark" src="/forksvn.svg" alt="" />
-              <div class="about-info">
-                <h4>ForkSVN</h4>
-                <p class="about-subtitle">{{ $t('settings.aboutSubtitle') }}</p>
-              </div>
-            </div>
-            <div class="about-details">
-              <div class="detail-item">
-                <span class="detail-label">{{ $t('common.version') }}：</span>
-                <el-tag size="small" type="primary">{{ appVersion }}</el-tag>
-                <el-button
-                  v-if="updateState === 'available'"
-                  size="small"
-                  type="primary"
-                  link
-                  @click="openReleasePage"
-                >
-                  {{ $t('appUpdate.available', { version: latestVersion }) }}
-                </el-button>
-                <span v-else-if="updateState !== 'idle'" class="update-status">
-                  {{ $t(`appUpdate.${updateState}`) }}
-                </span>
-                <el-button
-                  v-if="updateState !== 'checking'"
-                  size="small"
-                  link
-                  @click="checkForUpdates"
-                >
-                  {{ $t('appUpdate.check') }}
-                </el-button>
-              </div>
-            </div>
+          <div class="about-brand">
+            <img class="about-brand-icon" src="/forksvn.svg" width="128" height="128" alt="" />
+            <h2 class="about-wordmark">Fork<span class="about-wordmark-accent">SVN</span></h2>
           </div>
+          <footer class="about-version">
+            <span class="about-version-number">
+              <span>{{ $t('common.version') }}</span>
+              <el-tag size="small" type="primary">{{ appVersion }}</el-tag>
+            </span>
+            <el-button size="small" type="primary" :loading="checkingDownload" @click="startUpdateDownload">
+              {{ $t('appUpdate.download') }}
+            </el-button>
+            <el-button size="small" link @click="showReleasePage">
+              {{ $t('appUpdate.releases') }}
+            </el-button>
+          </footer>
         </div>
       </section>
     </div>
-    <p class="preferences-hint">{{ $t('settings.appliedImmediately') }}</p>
+    <p v-if="activeTab !== 'about'" class="preferences-hint">{{ $t('settings.appliedImmediately') }}</p>
   </div>
 </template>
 
@@ -201,11 +189,13 @@ import ToolSettings from '@/components/ToolSettings.vue'
 import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus/es/components/message/index'
-import { configureSvnExecutable } from '@/api/svn'
+import { createConflictRules } from '@/api/workflows'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { configureSvnExecutable, revealWorkspaceFile } from '@/api/svn'
 import { useLocale } from '@/composables/useLocale'
-import { useSettings, type Accent, type BinaryConflictPolicy } from '@/composables/useSettings'
+import { appearancePalettes, useSettings } from '@/composables/useSettings'
 import { useWorkspace } from '@/composables/useWorkspace'
-import { useUpdateCheck } from '@/composables/useUpdateCheck'
+import { appVersion, downloadUpdate, openReleasePage } from '@/utils/appRelease'
 
 const { t } = useI18n()
 const preferenceId = useId()
@@ -232,16 +222,51 @@ function handleTabKeydown(event: KeyboardEvent, index: number) {
 }
 const { setLocale } = useLocale()
 const { settings } = useSettings()
-const accents: Accent[] = ['indigo', 'teal', 'amber']
-const binaryConflictPolicies: BinaryConflictPolicy[] = ['off', 'local', 'incoming']
+const workspaceStore = useWorkspaceStore()
+const useWorkspaceConflictRules = computed({
+  get: () => !!workspaceStore.currentPath && settings.conflictRuleWorkspaces.includes(workspaceStore.currentPath),
+  set: (enabled: boolean) => {
+    const path = workspaceStore.currentPath
+    if (!path) return
+    const workspaces = settings.conflictRuleWorkspaces.filter(workspace => workspace !== path)
+    settings.conflictRuleWorkspaces = enabled ? [...workspaces, path] : workspaces
+  },
+})
+const creatingRuleFile = ref(false)
+async function showConflictRuleFile() {
+  const path = workspaceStore.currentPath
+  if (!path) return
+  creatingRuleFile.value = true
+  try {
+    const { directory, file } = await createConflictRules(path)
+    await revealWorkspaceFile(directory, file)
+  } catch (error) {
+    ElMessage.error(String(error))
+  } finally {
+    creatingRuleFile.value = false
+  }
+}
 const { refreshStatusAfterMutation } = useWorkspace()
-const {
-  currentVersion: appVersion,
-  state: updateState,
-  latestVersion,
-  checkForUpdates,
-  openReleasePage,
-} = useUpdateCheck()
+const checkingDownload = ref(false)
+async function startUpdateDownload() {
+  checkingDownload.value = true
+  try {
+    if (await downloadUpdate()) ElMessage.success(t('appUpdate.installHint'))
+    else ElMessage.info(t('appUpdate.upToDate'))
+  } catch (error) {
+    ElMessage.error(t('appUpdate.downloadFailed', { error: String(error) }))
+  } finally {
+    checkingDownload.value = false
+  }
+}
+
+async function showReleasePage() {
+  try {
+    await openReleasePage()
+  } catch (error) {
+    ElMessage.error(t('appUpdate.openFailed', { error: String(error) }))
+  }
+}
 
 const languages = computed(() => [
   { label: t('language.zhCN'), value: 'zh-CN' },
@@ -284,15 +309,15 @@ onMounted(() => {
 .preferences-tabs {
   display: flex;
   gap: 4px;
-  border-radius: var(--app-radius);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  border-radius: var(--workbench-frame-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
   overflow-x: auto;
   flex-shrink: 0;
 }
 .preferences-tabs button {
   border: 0;
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--workbench-control-radius);
   margin: 2px;
   background: none;
   color: var(--md-sys-color-on-surface-variant);
@@ -306,11 +331,12 @@ onMounted(() => {
 }
 .preferences-tabs button.active {
   color: var(--md-sys-color-on-primary-container);
-  background: var(--md-sys-color-primary-container);
+  background: var(--workbench-glass-sheen), var(--md-sys-color-primary-container);
+  box-shadow: var(--workbench-glass-rim);
   font-weight: 600;
 }
 .preferences-tabs button:focus-visible {
-  outline: 2px solid var(--md-sys-color-primary);
+  outline: 2px solid var(--workbench-ring);
   outline-offset: -2px;
 }
 .preferences-content {
@@ -346,25 +372,43 @@ onMounted(() => {
   font-size: var(--app-font-size-xs);
   line-height: 1.6;
 }
+.update-conflict-options {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.update-conflict-options :deep(.el-checkbox) {
+  height: auto;
+  min-height: 30px;
+  margin-right: 0;
+}
+.update-conflict-options :deep(.el-checkbox__label) {
+  white-space: normal;
+}
+.rule-file-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .theme-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 .theme-radio {
   margin-right: 0;
   padding-inline: 8px;
-  border-radius: var(--app-radius);
-  background: var(--workbench-field);
-  box-shadow: var(--workbench-stroke);
+  border-radius: var(--app-radius-full);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
 }
 .theme-radio:hover {
   background: var(--md-sys-state-hover);
 }
 .theme-radio.is-checked {
-  background: var(--md-sys-color-primary-container);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--md-sys-color-primary) 40%, transparent);
+  background: var(--workbench-glass-sheen), var(--md-sys-color-primary-container);
+  box-shadow: var(--workbench-glass-rim);
 }
 .theme-radio:has(:focus-visible) {
   box-shadow: var(--workbench-focus);
@@ -374,15 +418,76 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
 }
-.accent-swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--accent-swatch);
+.palette-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 8px;
+  width: 100%;
 }
-.accent-swatch[data-swatch="indigo"] { --accent-swatch: #2455cb; }
-.accent-swatch[data-swatch="teal"] { --accent-swatch: #067165; }
-.accent-swatch[data-swatch="amber"] { --accent-swatch: #895006; }
+.palette-radio {
+  display: flex;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--workbench-control-radius);
+  background: var(--workbench-glass-control);
+  box-shadow: var(--workbench-glass-rim);
+}
+.palette-radio:hover {
+  background: var(--workbench-glass-hover);
+}
+.palette-radio.is-checked {
+  border-color: var(--workbench-ring);
+  background: var(--workbench-glass-selected);
+}
+.palette-radio:has(:focus-visible) {
+  outline: 2px solid var(--workbench-ring);
+  outline-offset: 2px;
+}
+.palette-radio :deep(.el-radio__label) {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.palette-radio.is-checked :deep(.el-radio__label) {
+  color: var(--md-sys-color-on-primary-container);
+}
+.palette-preview {
+  display: block;
+  height: 29px;
+  padding: 4px 4px 4px 16%;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--app-radius-sm);
+  background: var(--palette-stage);
+}
+.palette-preview-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  gap: 3px;
+  padding-inline: 4px;
+  border-radius: var(--app-radius-xs);
+  background: var(--palette-panel);
+}
+.palette-preview-selection {
+  width: 52%;
+  height: 7px;
+  border-radius: var(--app-radius-xs);
+  background: var(--palette-selection);
+}
+.palette-preview-action {
+  width: 25%;
+  height: 7px;
+  border-radius: var(--app-radius-full);
+  background: var(--palette-primary);
+}
 .preferences-hint {
   margin: 8px 8px 0;
   padding-top: 12px;
@@ -390,41 +495,69 @@ onMounted(() => {
   color: var(--md-sys-color-on-surface-variant);
   font-size: var(--app-font-size-xs);
 }
-.about-content {
+.about-section {
+  container-type: inline-size;
   display: grid;
-  gap: 22px;
-  padding: 8px 16px;
+  grid-template-rows: 1fr auto;
+  gap: 20px;
+  min-height: 300px;
 }
-.about-logo {
+.about-brand {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: center;
+  place-self: center;
+  width: min(100%, 560px);
+  gap: clamp(8px, 3cqi, 22px);
 }
-.logo-mark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  font-size: 28px;
-  color: var(--md-sys-color-primary);
+.about-brand-icon {
+  display: block;
+  flex: none;
+  width: clamp(42px, 25%, 148px);
+  height: auto;
 }
-.about-info h4 {
+.about-wordmark {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: clamp(26px, 11.5cqi, 78px);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  white-space: nowrap;
+  user-select: text;
 }
-.about-subtitle {
-  margin: 4px 0 0;
-  color: var(--md-sys-color-on-surface-variant);
+.about-wordmark-accent {
+  --brand-blue: light-dark(#155ac8, #279aff);
+  --brand-teal: light-dark(#007b75, #27d8c2);
+  padding-inline-end: .06em;
+  background-image: linear-gradient(100deg,
+    color-mix(in srgb, var(--brand-blue) 82%, var(--md-sys-color-primary)),
+    color-mix(in srgb, var(--brand-teal) 82%, var(--md-sys-color-primary)));
+  background-clip: text;
+  color: transparent;
 }
-.detail-item {
+@media (forced-colors: active) {
+  .about-wordmark-accent {
+    background: none;
+    color: CanvasText;
+  }
+}
+.about-version {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 12px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
 }
-.update-status {
-  color: var(--md-sys-color-on-surface-variant);
+.about-version-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 @media (max-width: 600px) {
   .preferences-content {
